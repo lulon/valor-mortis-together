@@ -1,0 +1,7 @@
+# UE4SS runtime output / dumps — never commit
+*.log
+*.dmp
+UE4SS_ObjectDump.txt
+CXXHeaderDump/
+*.usmap
+vmcoop_patch_status.txt
