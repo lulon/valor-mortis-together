@@ -1,4 +1,7 @@
-# UE4SS runtime output / dumps — never commit
+# built artifacts & packages (binaries live in Releases, not the tree)
+*.zip
+*.dll
+# UE4SS runtime output / dumps
 *.log
 *.dmp
 UE4SS_ObjectDump.txt
