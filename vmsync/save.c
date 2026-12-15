@@ -21,6 +21,11 @@ void capture() {
 
     uint32_t attr_data_num = *(uint32_t*)((uintptr_t)g_blob + 0x98 + 0x08);
     log_line("capture: AttributeData.Num=%u\n", attr_data_num);
+    double* transform = (double*)(g_blob + 0x10);
+    log_line("capture: Transform quat=(%.4f,%.4f,%.4f,%.4f) pos=(%.2f,%.2f,%.2f) scale=(%.4f,%.4f,%.4f)\n",
+             transform[0], transform[1], transform[2], transform[3],
+             transform[4], transform[5], transform[6],
+             transform[8], transform[9], transform[10]);
 }
 
 /* ============================================================

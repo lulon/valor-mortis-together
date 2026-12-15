@@ -3,15 +3,19 @@
 Updated: 2026-12-15
 
 ## Verified
-- M0 resolver and F7 capture gate pass.
-- Captured Transform restore is disabled after F8 caused the player to fall through the level.
-- UE4SS resolves GameEngine::Tick at per-build vtable index 94. Pre-Tick queue caused intermittent repeat-capture crashes; post-Tick queue passed some captures but also later crashed when using GetPlayerSaveData.
+- M0 capture gate and quiet-log gate pass.
+- Post-Tick EngineTick hook installs at GameEngine vtable index 94.
+- Per-pawn GetObjectSaveData returned true for startup and F7 captures; both report `bHasSaveData=1`, `ActorData.Num=3423`; first `AttributeData.Num=120`, repeat `0`. No crash in latest run.
+- CXXHeaderDump confirms FTransform is 0x60 with Rotation @0, Translation @0x20, Scale3D @0x40. Restore remains disabled after prior fall-through-level observation.
 
-## Current M1 experiment, runtime pending
-- Queued capture now calls `GetObjectSaveData` with the pawn SaveHandler, not the global `GetPlayerSaveData` function.
-- Object dump confirms parameter layout: SaveComponent @ 0x00, Data @ 0x10, ReturnValue @ 0x110; 0x120 params allocation.
-- Build hash `C350496D943A6C3831C47558EECD1300C65AAFB119E5D2F5975A2F783E2F4F55`.
-- Awaiting fresh log; no safety claim yet.
+## Current diagnostic build
+- Adds transform component logging using the confirmed layout so the fall-through issue can be traced.
+- SHA-256 `239610DE317305D9244AAB14FD891B13D74C72DA259EFB5EA0A71E6ADB0BFD1E`.
+- Runtime verification pending.
+
+## M1 remaining
+- UObject resolver scans still run on worker, so game-thread safety is not fully complete.
+- Queue repeated capture has intermittent historical crashes; latest per-pawn capture run is stable so far.
 
 ## Unverified
-- Full object scanning on game thread, versioned blob codec, transport, write-back, import/export, cross-pawn apply, visuals, combat/world synchronization, and real-PC test.
+- Versioned blob codec, transport, write-back, import/export, cross-pawn apply, visuals, combat/world synchronization, and real-PC test.

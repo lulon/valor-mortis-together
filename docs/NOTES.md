@@ -215,3 +215,8 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Switched queued capture from `GetPlayerSaveData` to `GetObjectSaveData` with the live pawn's `SaveHandlerComponent`.
 - Build-specific object dump confirms UFunction layout: SaveComponent object @ 0x00, FSerializedSaveData @ 0x10, ReturnValue @ 0x110; current params buffer is 0x120.
 - Build hash `C350496D943A6C3831C47558EECD1300C65AAFB119E5D2F5975A2F783E2F4F55`. Awaiting deployment runtime verification.
+
+## Per-pawn queued capture test (2026-12-15 17:00)
+- `GetObjectSaveData` returned true on startup and F7; both captures report `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=120` at startup and 0 at F7. No crash in this test.
+- The CXXHeaderDump confirms `FTransform` size 0x60: Rotation @0, Translation @0x20, Scale3D @0x40. Capture diagnostics are being added to report quaternion/position/scale from blob offsets adjusted by Transform @0x10.
+- Diagnostic build hash `239610DE317305D9244AAB14FD891B13D74C72DA259EFB5EA0A71E6ADB0BFD1E`.
