@@ -54,7 +54,7 @@ DWORD WINAPI worker(LPVOID arg) {
         log_line("ERROR: EngineTick hook failed; UObject save hotkeys disabled\n");
         return 0;
     }
-    queue_request(1);
+    log_line("startup capture disabled for repeat-call isolation; press F7 for one capture\n");
 
     BYTE prevF7=0, prevF8=0, prevF10=0;
     for (;;) {

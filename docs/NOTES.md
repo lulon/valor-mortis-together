@@ -238,3 +238,9 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Added logs immediately before/after `GetObjectSaveData` ProcessEvent and after the struct copy to isolate the remaining crash boundary.
 - Built and deployed DLL SHA-256 `578B63F75619F092A85B83D17A4AA55CB962AA1661C73AC06A0CE9A08C598056`; prior DLL is retained as `main.dll.pre-cache-20261215`.
 - This removes the known 16–17 second refresh stall in source, but the access violation inside the save API remains unresolved until the call-boundary log is checked in a fresh run. Do not press F8; restore is still disabled.
+
+## Repeat capture crash dump (2026-12-15 18:10)
+- The bounded-refresh build reached `GetObjectSaveData` immediately on F7. Startup capture returned and reported 3,423 ActorData bytes; the F7 call entered ProcessEvent and never returned.
+- The minidump shows an access violation in the runtime's vectorized copy routine (`VCRUNTIME140.dll+0x1BBCB`). Game code at RVA `0x137A957` reads a TArray count and data pointer, then calls the copy routine. On the failing call the count was `0x45620780` and the source pointer was `0x1DFBA9C0002`, producing an invalid multi-gigabyte read. This is inside the game save call, before our copy of the output struct.
+- Next diagnostic build removes the automatic startup capture. It will test one explicit F7 call in a clean process; if that succeeds, a second call is the trigger. F8 remains disabled.
+- Build SHA-256 `8A1CDE9509899A5F8296A7F1E2DBBE55F7A7166A141A2EE62329E1E873DD3B11`; installed in Steam folder. Earlier fast-refresh build retained as `main.dll.pre-cache-20261215`; the fast-refresh test build is retained as `main.dll.pre-single-capture-20261215`.
