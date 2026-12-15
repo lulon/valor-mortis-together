@@ -255,3 +255,10 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - One explicit F7 call returned from `GetObjectSaveData` and completed the struct copy: return=1, `bHasSaveData=1`, ActorData.Num=3423, AttributeData.Num=120, and Transform scale=(1,1,1).
 - This confirms one capture in a fresh process is safe and the previous F7 skip was due to missing SaveHandler. Repeated captures remain unsafe: a second call previously faulted inside a game TArray copy. Do not trigger a second F7 in this session while isolating ownership/lifetime of the returned TArray data.
 - Installed build SHA-256 `F2E44D910727DF73F40267E042078D8563BC82F2B344A12A4921044AB13F48F1`; current source pushed as commit `a54b047`.
+
+## SaveSubsystem CDO root-cause fix (2026-12-15)
+- Read the 18:10 crash dump's saved UObject bytes at the resolver's `g_savesubsys` address. Its flags byte was `0x31`; `RF_ClassDefaultObject`/archetype bits `0x30` were set. The resolver had been selecting the SaveSubsystem class default object because it accepted the first matching class without excluding CDOs.
+- The CDO is not the live world subsystem and can expose invalid/stale save maps. This is the strongest root-cause finding for the repeated TArray-copy crash. The 18:23 single-call test proved a valid-looking capture but its subsystem pointer had the same suspicious image-region address; no flags were logged then.
+- Updated resolution to reject CDO/archetype GameEngine and SaveSubsystem objects, continue scanning until a live Engine, live SaveSubsystem, pawn, and SaveHandler are available, and log the selected subsystem flags/outer for verification.
+- Built and installed SHA-256 `07763208B2ABB4F1BAC78EBB2F874F20F8CEF090A29876C7A4070A157BA081D9`; previous build retained as `main.dll.pre-live-subsystem-20261215`.
+- Next runtime check should confirm `SaveSubsystem live instance` flags exclude `0x30`, followed by one F7 capture. Repeated F7 should wait until the live instance and repeat path are verified.

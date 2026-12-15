@@ -231,17 +231,23 @@ void resolve_ids() {
 
         int cls_name = cls_name_idx(o);
 
-        /* USaveSubsystem instance */
+        /* USaveSubsystem live instance. Ignore the CDO/archetype: its class
+         * matches too, but its save maps are not the world subsystem's data. */
         if (cls_name == g_id_SaveSubsystem) {
-            if (!g_savesubsys) {
+            uint8_t flags = *(uint8_t*)((char*)o + 0x08);
+            if (!g_savesubsys && (flags & 0x30) == 0) {
                 g_savesubsys = o;
                 g_slot_SaveSubsystem = i;
-                log_line("SaveSubsystem @ %p\n", o);
+                log_line("SaveSubsystem live instance @ %p (flags=%02x outer=%p)\n",
+                         o, flags, *(void**)((char*)o + 0x20));
             }
         }
         if (cls_name == g_id_GameEngine && !g_engine) {
-            g_engine = o;
-            log_line("GameEngine instance @ %p\n", o);
+            uint8_t flags = *(uint8_t*)((char*)o + 0x08);
+            if ((flags & 0x30) == 0) {
+                g_engine = o;
+                log_line("GameEngine live instance @ %p (flags=%02x)\n", o, flags);
+            }
         }
 
         /* Live pawn: BP_PlayerCharacter_C, not CDO */

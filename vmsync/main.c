@@ -35,17 +35,17 @@ DWORD WINAPI worker(LPVOID arg) {
     /* A component may occur earlier than its owner in GUObjectArray. If the
      * first pass finds the pawn late in the scan, a later pass is required to
      * bind its SaveHandlerComponent and ASC. Capture requires the SaveHandler. */
-    for (int i = 0; i < 240 && (!g_pawn || !g_savehandler); ++i) {
+    for (int i = 0; i < 240 && (!g_engine || !g_savesubsys || !g_pawn || !g_savehandler); ++i) {
         resolve_ids();
-        if ((!g_pawn || !g_savehandler) && (i % 10) == 0) {
-            log_line("waiting for capture objects: attempt=%d objects=%d pawn=%p saveH=%p\n",
-                     i + 1, object_count(), g_pawn, g_savehandler);
+        if ((!g_engine || !g_savesubsys || !g_pawn || !g_savehandler) && (i % 10) == 0) {
+            log_line("waiting for live objects: attempt=%d objects=%d engine=%p subsystem=%p pawn=%p saveH=%p\n",
+                     i + 1, object_count(), g_engine, g_savesubsys, g_pawn, g_savehandler);
         }
-        if (!g_pawn || !g_savehandler) Sleep(1000);
+        if (!g_engine || !g_savesubsys || !g_pawn || !g_savehandler) Sleep(1000);
     }
 
-    if (!g_pawn || !g_savehandler) {
-        log_line("ERROR: no live pawn or SaveHandlerComponent found after wait; capture hook disabled\n");
+    if (!g_engine || !g_savesubsys || !g_pawn || !g_savehandler) {
+        log_line("ERROR: required live engine, subsystem, pawn or SaveHandler not found; capture hook disabled\n");
         return 0;
     }
 
