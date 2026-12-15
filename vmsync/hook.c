@@ -107,6 +107,8 @@ static int g_slot_ASC = -1;
 static int g_slot_GetObject = -1;
 static int g_slot_PostLoad = -1;
 static int g_slot_TryLoad = -1;
+static volatile LONG g_runtime_refresh_requested = 0;
+static volatile LONG g_runtime_refresh_in_progress = 0;
 
 /* ============================================================
  * Helpers
@@ -332,22 +334,61 @@ void resolve_ids() {
 
 }
 
-static int slot_still_matches(int slot, void* object, int expected_class) {
-    if (slot < 0 || !object || obj_at(slot) != object) return 0;
-    return cls_name_idx(object) == expected_class;
+static int slot_still_matches(const char* label, int slot, void* object, int expected_class) {
+    void* current = slot >= 0 ? obj_at(slot) : 0;
+    int actual_class = object ? cls_name_idx(object) : -1;
+    int valid = slot >= 0 && object && current == object && actual_class == expected_class;
+    if (!valid) {
+        log_line("capture: stale %s slot=%d cached=%p current=%p class=%d expectedClass=%d\n",
+                 label, slot, object, current, actual_class, expected_class);
+    }
+    return valid;
 }
 
 int refresh_runtime_objects() {
-    int valid = slot_still_matches(g_slot_SaveSubsystem, g_savesubsys, g_id_SaveSubsystem) &&
-                slot_still_matches(g_slot_Pawn, g_pawn, g_id_BP_PlayerCharacter_C) &&
-                slot_still_matches(g_slot_SaveHandler, g_savehandler, g_id_SaveHandlerComponent) &&
-                slot_still_matches(g_slot_GetObject, g_fnGetObject, g_id_Function);
+    if (InterlockedCompareExchange(&g_runtime_refresh_in_progress, 0, 0)) return 0;
+    int valid = slot_still_matches("SaveSubsystem", g_slot_SaveSubsystem, g_savesubsys, g_id_SaveSubsystem) &&
+                slot_still_matches("pawn", g_slot_Pawn, g_pawn, g_id_BP_PlayerCharacter_C) &&
+                slot_still_matches("SaveHandler", g_slot_SaveHandler, g_savehandler, g_id_SaveHandlerComponent) &&
+                slot_still_matches("GetObjectSaveData", g_slot_GetObject, g_fnGetObject, g_id_Function);
     if (valid) {
         valid = *(void**)((char*)g_savehandler + 0x20) == g_pawn &&
                 nm_idx(g_fnGetObject) == g_id_GetObjectSaveData;
     }
-    if (!valid) log_line("capture: cached UObject slot validation failed; skipping capture\n");
+    if (!valid) {
+        log_line("capture: cached UObject validation failed; requesting worker-thread refresh\n");
+        InterlockedExchange(&g_runtime_refresh_requested, 1);
+    }
     return valid;
+}
+
+int take_runtime_refresh_request(void) {
+    if (InterlockedCompareExchange(&g_runtime_refresh_requested, 0, 1) != 1) return 0;
+    InterlockedExchange(&g_runtime_refresh_in_progress, 1);
+    return 1;
+}
+
+void reset_runtime_objects_for_refresh(void) {
+    g_savesubsys = 0;
+    g_fnGetPlayer = 0;
+    g_fnGetObject = 0;
+    g_fnPostLoad = 0;
+    g_pawn = 0;
+    g_savehandler = 0;
+    g_fnTryLoadData = 0;
+    g_asc = 0;
+    g_fnSetNumericAttrBase = 0;
+    g_slot_SaveSubsystem = -1;
+    g_slot_Pawn = -1;
+    g_slot_SaveHandler = -1;
+    g_slot_ASC = -1;
+    g_slot_GetObject = -1;
+    g_slot_PostLoad = -1;
+    g_slot_TryLoad = -1;
+}
+
+void complete_runtime_refresh(void) {
+    InterlockedExchange(&g_runtime_refresh_in_progress, 0);
 }
 
 

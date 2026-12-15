@@ -8,6 +8,31 @@ static int game_window_is_foreground(void) {
     return pid == GetCurrentProcessId();
 }
 
+static void refresh_runtime_objects_on_worker(void) {
+    log_line("worker: starting background UObject refresh\n");
+    reset_runtime_objects_for_refresh();
+    int ready = 0;
+    for (int attempt = 0; attempt < 30; ++attempt) {
+        resolve_ids();
+        if (g_engine && g_savesubsys && g_pawn && g_savehandler && g_fnGetObject) {
+            ready = 1;
+            break;
+        }
+        if ((attempt % 5) == 0) {
+            log_line("worker: refresh progress attempt=%d objects=%d engine=%p subsystem=%p pawn=%p saveH=%p fnGO=%p\n",
+                     attempt + 1, object_count(), g_engine, g_savesubsys, g_pawn, g_savehandler, g_fnGetObject);
+        }
+        Sleep(1000);
+    }
+    complete_runtime_refresh();
+    if (!ready) {
+        log_line("worker: background refresh failed; capture remains disabled until next F7\n");
+        return;
+    }
+    log_line("worker: background refresh resolved live objects; retrying skipped capture\n");
+    queue_request(1);
+}
+
 /* ============================================================
  * Worker thread
  * ============================================================ */
@@ -62,6 +87,8 @@ DWORD WINAPI worker(LPVOID arg) {
 
     BYTE prevF7=0, prevF8=0, prevF10=0;
     for (;;) {
+        if (take_runtime_refresh_request()) refresh_runtime_objects_on_worker();
+
         int focused = game_window_is_foreground();
         BYTE f7 = focused && (GetAsyncKeyState(VK_F7) & 0x8000) ? 1 : 0;
         BYTE f8 = focused && (GetAsyncKeyState(VK_F8) & 0x8000) ? 1 : 0;

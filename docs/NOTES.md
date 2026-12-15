@@ -262,3 +262,8 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Updated resolution to reject CDO/archetype GameEngine and SaveSubsystem objects, continue scanning until a live Engine, live SaveSubsystem, pawn, and SaveHandler are available, and log the selected subsystem flags/outer for verification.
 - Built and installed SHA-256 `07763208B2ABB4F1BAC78EBB2F874F20F8CEF090A29876C7A4070A157BA081D9`; previous build retained as `main.dll.pre-live-subsystem-20261215`.
 - Next runtime check should confirm `SaveSubsystem live instance` flags exclude `0x30`, followed by one F7 capture. Repeated F7 should wait until the live instance and repeat path are verified.
+
+## Live SaveSubsystem selection test (2026-12-15 18:35)
+- The CDO filter worked: runtime selected a heap UObject SaveSubsystem with flags `0x00`, while GameEngine was flags `0x40`; pawn and SaveHandler were found. One F7 was safely skipped because the cached-slot guard failed, before ProcessEvent.
+- Added per-slot mismatch diagnostics and a worker-thread-only cache refresh. On stale references the game thread now skips capture and signals the worker; the worker resets/re-resolves runtime UObjects off the game thread, then retries that one skipped capture after the live objects are found. This avoids returning to a multi-second game-thread scan.
+- Build SHA-256 `E939075EBADD2C15B24E8BD9DC7244FBE1051BAFE222B2B3ACF19DF7328B5A91`. The game is currently running, so this build is prepared but not yet installed.
