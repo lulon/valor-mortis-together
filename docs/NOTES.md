@@ -195,3 +195,8 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Startup queue capture completed: `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=120`.
 - Foreground F7 produced another queued capture with `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=0`; this attempt did not crash.
 - Queue call path is proven for repeated capture, but inconsistent AttributeData means further investigation is needed. M1 gate is not marked complete until all queued ProcessEvent hotkeys are verified and the queue path is stable.
+
+## M1 repeated F7 confirmation (2026-12-15 12:07)
+- Second queued F7 capture completed without a crash: `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=0` again.
+- The first queued startup capture in this same session reported AttributeData.Num=120. ActorData remains unchanged across captures.
+- Treat the save API AttributeData map as inconsistent/consumed in repeated reads. M2 must construct attribute pairs from live AttributeSets as specified; do not rely on this map.
