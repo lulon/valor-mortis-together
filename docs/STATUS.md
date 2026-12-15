@@ -3,17 +3,15 @@
 Updated: 2026-12-15
 
 ## Verified
-- M0 capture threshold and clean-log gate passed.
-- M1 post-Tick hook installed at Engine vtable index 94.
-- Startup, first F7, and second F7 all drained through logged queue items without crash; each reports `bHasSaveData=1`, `ActorData.Num=3423`.
+- M0 capture gate and quiet-log gate pass.
+- M1 post-Tick hook installed at Engine vtable index 94; startup and repeated F7 captures run through the queue without crashing.
+- `ActorData.Num=3423`; first capture `AttributeData.Num=120`, subsequent captures `AttributeData.Num=0`.
 
-## Known capture issue
-- Startup capture reported `AttributeData.Num=120`; both repeated F7 captures reported `AttributeData.Num=0` in the same process.
-- Character attribute map must be built from live AttributeSets for M2; raw save AttributeData is not reliable for repeated captures.
+## Safety issue
+- F8 queued TryLoadData + PostLoadActorData returned, then user observed falling through the level.
+- Captured Transform layout/value is not validated. F8 restore calls are disabled in source pending transform analysis. Do not use the older restore build.
+- Safety build hash `C6038E5EBE2C1DA43FDE3F2648BF60D234ED5A323C3D32C698D3B960B75581A6`.
 
 ## M1 remaining
-- F8 queued apply has not been runtime-tested under the post-Tick hook.
-- Resolver/object scanning and hook installation still run on worker, so the broader all-UObject-on-game-thread requirement is not complete.
-
-## Unverified
-- Versioned serializer, network transport, persistent write-back, import/export, peer visuals, combat/world synchronization, and real-PC test.
+- Resolver/object scanning and hook installation still run on worker, so all-UObject-on-game-thread requirement not complete.
+- No versioned blob codec, transport, write-back, import/export, peer visuals, combat/world synchronization, or real-PC test.

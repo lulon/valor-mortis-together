@@ -200,3 +200,8 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Second queued F7 capture completed without a crash: `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=0` again.
 - The first queued startup capture in this same session reported AttributeData.Num=120. ActorData remains unchanged across captures.
 - Treat the save API AttributeData map as inconsistent/consumed in repeated reads. M2 must construct attribute pairs from live AttributeSets as specified; do not rely on this map.
+
+## F8 restore failure (2026-12-15 12:08)
+- Queued F8 logged TryLoadData and PostLoadActorData returning, but the player fell through the level afterward.
+- Captured Transform bytes are not validated; prior reverse-engineering also saw an implausible scale component. Restore calls are now disabled in source until Transform capture/apply is validated. Do not press F8 on the old build.
+- Safety build hash `C6038E5EBE2C1DA43FDE3F2648BF60D234ED5A323C3D32C698D3B960B75581A6`.

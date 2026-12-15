@@ -25,31 +25,6 @@ void capture() {
  * PostLoadActorData. The flask/HP test verified this combined path only.
  * ============================================================ */
 void apply() {
-    if (!g_pawn) {
-        log_line("apply: missing pawn\n");
-        return;
-    }
-
-    log_line("apply: trying restore paths...\n");
-
-    /* PATH 1: SaveHandlerComponent::TryLoadData(bool bLoadDefaultData) */
-    if (g_savehandler && g_fnTryLoadData) {
-        log_line("apply: calling TryLoadData on SaveHandlerComponent...\n");
-        unsigned char params[8] = {0};
-        *(uint8_t*)params = 0;
-        pProcessEvent(g_savehandler, g_fnTryLoadData, params);
-        log_line("apply: TryLoadData returned\n");
-    } else {
-        log_line("apply: TryLoadData not available (saveH=%p fn=%p)\n", g_savehandler, g_fnTryLoadData);
-    }
-
-    /* Apply the captured actor save blob. */
-    if (g_fnPostLoad) {
-        log_line("apply: calling PostLoadActorData on pawn...\n");
-        pProcessEvent(g_pawn, g_fnPostLoad, g_blob);
-        log_line("apply: PostLoadActorData returned\n");
-    }
-
-    log_line("apply done\n");
+    log_line("apply disabled: captured Transform layout is not validated; restore calls skipped\n");
 }
 
