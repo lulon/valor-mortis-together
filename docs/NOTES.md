@@ -17,6 +17,18 @@ class name, and hook signature goes here with the build it was derived against.
 - Our mod: `ue4ss/Mods/vmcoop/` (registered in mods.txt). Uninstall = delete `dwmapi.dll` + `ue4ss/`.
 - Dumper hotkeys (Keybinds mod): Ctrl+H GenerateSDK · Ctrl+NumPad6 DumpUSMAP · Ctrl+J DumpAllObjects · Ctrl+NumPad7 DumpAllActors
 
+## Sync DLL resolver and save-restore verification (2026-12-14 to 2026-12-15)
+- The deployed `vmcoop_sync` log showed zero class hits and no resolved objects. Source inspection found that `cls_idx()` returned the class object's FName comparison index, then the resolver incorrectly treated that number as a GUObjectArray index (`obj_at(c)`). FName indices are unrelated to object-array positions.
+- `vmsync/main.c` now reads the class name directly from `ClassPrivate`, skips null slots while iterating `NumElements`, and avoids per-slot `VirtualQuery` calls that made scans take tens of seconds.
+- Rebuilt successfully with Zig 0.17.1 via `python -m ziglang cc -target x86_64-windows-gnu -shared -O2 -s -o main.dll main.c -lkernel32 -luser32`.
+- The deployed DLL used for the successful runtime test had SHA-256 `FB8B509E10FA32E1FF7D7ECD3C3E444ABB93B23438E9F872CC30EB893B852D3E`.
+- Runtime log on 2026-12-15 resolves the live player pawn, SaveSubsystem, SaveHandler, ASC, and save UFunctions. Capture reports `bHasSaveData=1`, `ActorData.Num=3392`, and `AttributeData.Num=120`.
+- F7 capture → drink a flask → F8 apply restored the flask and reset HP to its pre-drink value. F8 invokes `TryLoadData` followed by `PostLoadActorData`; the test validates the combined path, not either function in isolation.
+- The name lookups for `Flasks` and `SetNumericAttributeBase` returned 0, but did not block the observed restore. Cross-pawn application, broader attributes, weapon/ability restoration, and persistence write-back are still unverified.
+- The log reached about 4.2 MB because the scan logged every `Function` object and retried every 50 ms while waiting for the pawn. Source now removes per-object scan logging, retries once per second with coarse progress messages, omits the unused second full scan, and gates F7/F8/F10 on the game process being foreground.
+- The quieter/focus-aware source rebuild compiled on 2026-12-15. Local DLL SHA-256: `1FE52022AE3B312A25D38C9FC8A278464EAC775268D28187FD43B86B5C9846AF`. The installed DLL remains the verified prior build (`FB8B509E10FA32E1FF7D7ECD3C3E444ABB93B23438E9F872CC30EB893B852D3E`); deployment was rejected by the workspace policy while the game was closed.
+- `ProcessEvent` still runs from the native worker thread. UE4SS exposes `ExecuteInGameThreadWithDelay` and `LoopInGameThreadWithDelay`, but a native-to-Lua scheduling bridge has not been validated. Keep transport and save write-back blocked until calls can be safely marshalled to the game thread.
+
 ## Runtime markers (per-launch VAs — ASLR; store as base-relative once we compute base)
 From UE4SS.log PS scan (launch 2026-12-11 16:45, base not yet recorded):
 - GUObjectArray 0x7ff7865fc6c0 · GMalloc 0x7ff7865198f0 · GNatives 0x7ff7862b5d50
@@ -127,3 +139,53 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Cosmetic: FP-only mesh (VM_Hands); players see fragments of each other -> add a 3rd-person body mesh for the other player.
 - Next milestones: M4 combat (GAS replication: health/parry/dodge events, damage), M5 world state (enemies/doors/pickups),
   M6 LAN discovery -> replaced by virtual-LAN overlay (ZeroTier/Tailscale) for cross-city play (host behind Starlink CGNAT).
+
+## M0 multi-file build runtime verification (2026-12-15)
+- The split sources `main.c`, `hook.c`, `save.c`, `state.c`, `log.c` compile together with Zig.
+- Build hash: `8CAAC5B283BDCE46E63FD9F6908F381CBB7D972B8444E5F18AF0154047C6DBA0`.
+- Deployed build loaded successfully. Fresh log resolved SaveSubsystem, live pawn, MTAbilitySystemComponent, SaveHandlerComponent, and all required save functions except the optional SetNumericAttributeBase lookup.
+- Startup capture and F7 capture both reported `bHasSaveData=1`, `ActorData.Num=3392`, `AttributeData.Num=120`.
+- Log had 14 lines from 11:24:16 to 11:25:55 (~99 seconds); the prescribed 2-minute/under-100-lines gate is not yet fully observed.
+
+## M1 game-thread queue implementation (2026-12-15)
+- Added `InterlockedPushEntrySList` request queue with capture/apply operation codes.
+- The worker only queues startup capture and foreground F7/F8 requests. UObject save calls execute while draining the queue from the ProcessEvent detour.
+- The detour is installed by scanning the resolved pawn's first 0x100 vtable entries for `base + RVA_PROCESSEVENT`, replacing the matching slot, retaining the original, and calling it after draining.
+- Static build succeeded. Runtime installation index, queue-origin ProcessEvent logs, and game stability remain unverified pending deployment and a fresh game log.
+
+## M1 first runtime attempt (2026-12-15)
+- Resolvers found the pawn and subsystem, but scanning pawn vtable entries 0..255 did not find `base + RVA_PROCESSEVENT`.
+- Hook installation failed closed and disabled F7/F8. This confirms the requested vtable-match assumption is not established by this runtime; do not broaden the scan or patch another slot until the vtable layout is inspected.
+
+## M1 vtable diagnostic build
+- Added one-shot `vmcoop_vtable.txt` dump of the resolved pawn's first 256 vtable slots on failed target match.
+- Build succeeded, hash `297F6A0F81E45A17285B2F9D3161D1B9CD7847FD7BF3BF6B1D29C72D8B2FADBE`.
+
+## M1 vtable evidence (diagnostic launch)
+- Diagnostic dump shows the pawn vtable is a valid game-image vtable, but none of the first 256 slots equals ProcessEvent RVA 0x158EE00. Example slots include RVA 0x15AD890 and 0x15D60C0; exact target is absent.
+- The prescribed slot-replacement hook therefore cannot be installed on this pawn as written. Do not select another slot based on proximity; a different, evidence-backed game-thread hook is required before re-enabling save operations.
+
+## M1 alternate evidence-backed hook path (2026-12-15)
+- UE4SS log from the same launch reports GameEngineTick VA `0x7ff6d461a1a0`; the native DLL base from the vtable dump is `0x7ff6d0ad0000`, deriving build RVA `0x03B4A1A0`.
+- UE4SS settings enable HookEngineTick and the runtime log reports its EngineTick prehooks installed. UE4SS documents EngineTick as a game-thread execution method. UEngine::Tick signature is `(float DeltaSeconds, bool bIdleMode)`.
+- Replaced the failed pawn-ProcessEvent-vtable assumption with a scan of the resolved GameEngine object's first 256 vtable slots for this verified tick RVA. This is a new candidate and must pass fresh runtime checks before use.
+- Build hash `CCD4971637D373189C04A4E904F9DBC7DCF635F5E081697630194A3EB6ABE857`.
+
+## M1 EngineTick runtime verification (2026-12-15)
+- Fresh launch resolved the GameEngine instance and installed its verified EngineTick vtable slot at index 94.
+- Log: `EngineTick vtable hook installed index=94`; queued startup request logged `game-thread queue: capture request`; capture returned `bHasSaveData=1 ActorData.Num=3392 AttributeData.Num=120`.
+- This confirms hook installation and game-thread queue drain for startup capture. Foreground F7/F8 queue routing still needs its own fresh log evidence.
+
+## M1 failure: queued F7 capture crash (2026-12-15 11:44)
+- `vmcoop_sync.log` ends after `game-thread queue: capture request`; no capture result follows.
+- Minidump exception: access violation `0xC0000005`, read from null, RIP `VCRUNTIME140.dll+0x1BB5F`; instruction reads `[RDX]` with RDX=0. Stack returns into the game at RVA `0x137A9B7` and through the sync DLL.
+- Startup capture through the same EngineTick queue succeeded, but the later F7 capture crashed. Treat repeated save capture through this hook as unsafe. M1 gate failed; do not use this DLL for normal play or proceed to blob transport.
+
+## Rollback after M1 crash (2026-12-15)
+- Removed the unverified EngineTick detour and queue after the later F7 capture crash.
+- Restored the M0 worker-thread F7/F8 path. Rebuilt DLL hash exactly matches the earlier deployed M0 build: `8CAAC5B283BD16C635B8942CE460C3D2B1A3B9EBD4176DDEA58A099B093AA07` (correct local SHA recorded in build output: `8CAAC5B283BDCE46E63FD9F6908F381CBB7D972B8444E5F18AF0154047C6DBA0`).
+- Deployed the rollback. This restores known behavior but reintroduces worker-thread UObject calls and does not satisfy M1.
+
+## M1 retry after rollback capture verification
+- M0 worker-thread rollback passed startup and F7 capture at 11:53; F7 returned `ActorData.Num=3423`, `AttributeData.Num=120`.
+- M1 retry build drains queued work after calling original GameEngine::Tick, so it avoids running the save call inside the active tick body. This is a hypothesis to test, not verified. Build hash `D73CD4AFC16CA9E1204162E19B2EBF8D4470E6CD34982FE81049C2798561D5E2`.

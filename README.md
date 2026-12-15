@@ -7,7 +7,9 @@ native null-guard patch. **Work in progress.**
 ## Status
 - ✅ Host starts a listen server; a 2nd player connects into the same world.
 - ✅ Both players are controllable and visible to each other.
-- 🔜 Sync each player's own character (weapons, abilities, attributes, level).
+- ⚠️ Native save capture resolves the active character and captures `ActorData` and `AttributeData`.
+- 🔜 Automatic pre-join character transfer and separated per-player co-op persistence are not implemented yet.
+- ⚠️ The M1 game-thread queue is under investigation after a queued repeat capture crashed; see `docs/STATUS.md`.
 
 ## Install (host and client)
 1. Install [ZeroTier](https://www.zerotier.com/download/) on both PCs and join the same
@@ -24,7 +26,10 @@ Uninstall: delete `dwmapi.dll` and the `ue4ss` folder.
 - `src/mod/vmcoop/` — the UE4SS Lua co-op mod (host/join/diagnostics)
 - `src/patch/patch.c` — native null-guard that stops the host crashing when a 2nd player joins
 - `src/patch/build.sh` — cross-compile the patch to a Windows DLL with zig
+- `vmsync/` — native save resolver/capture DLL source; build with `cd vmsync && ./build.sh`
 - `docs/` — recon + development notes
+
+The sync DLL is experimental and is not included in the release package. Current capture hotkeys are F7 (capture) and F8 (restore the captured snapshot); they are diagnostic and must not be treated as a finished co-op character-transfer workflow.
 
 ## Build the patch from source
 ```

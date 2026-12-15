@@ -1,6 +1,7 @@
 # built artifacts & packages (binaries live in Releases, not the tree)
 *.zip
 *.dll
+*.lib
 # UE4SS runtime output / dumps
 *.log
 *.dmp

@@ -1,0 +1,37 @@
+#ifndef VMSYNC_MOD_H
+#define VMSYNC_MOD_H
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdint.h>
+#include <stddef.h>
+#include "offsets.h"
+
+extern uint64_t gBase;
+extern unsigned char g_blob[BLOB_SIZE];
+extern void* g_savesubsys;
+extern void* g_engine;
+extern void* g_fnGetPlayer;
+extern void* g_fnGetObject;
+extern void* g_fnPostLoad;
+extern void* g_pawn;
+extern void* g_savehandler;
+extern void* g_fnTryLoadData;
+extern void* g_asc;
+extern void* g_fnSetNumericAttrBase;
+extern void (*pProcessEvent)(void*, void*, void*);
+
+int readable(void* p, size_t n);
+int object_count(void);
+int nm_idx(void* o);
+int cls_name_idx(void* o);
+void* obj_at(int i);
+void log_line(const char* fmt, ...);
+void resolve_fname_indices(void);
+void resolve_ids(void);
+void capture(void);
+void apply(void);
+DWORD WINAPI worker(LPVOID arg);
+int install_game_thread_hook(void);
+void queue_request(int operation);
+
+#endif
