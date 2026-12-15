@@ -226,3 +226,8 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - The compiler already 16-byte aligned the local parameter buffer, so an explicit alignment annotation produced no binary change.
 - Next experiment allocates a fresh 0x120-byte parameter block from the process heap per capture, copies the returned `FSerializedSaveData`, then frees only the wrapper. This isolates stack-buffer lifetime/reuse; it does not free internal Unreal arrays.
 - Build hash `59701D743F738F876200B7D5D0D4BE4A1B1C2135E3679C9D3DE316B12BB7BFD4`.
+
+## M1 refresh-before-capture experiment
+- Fresh per-call heap params did not change the repeat-capture crash; second queued F7 still failed.
+- New build clears cached SaveSubsystem, pawn, SaveHandler, ASC, and UFunction pointers and rescans the object array immediately before each queued capture. This tests pointer lifetime/GC invalidation, and also moves refresh scanning onto the game thread.
+- Build hash `BCD5EDA176DBFD27FE59EBC12224F1CBFF78E79A434BA4C5D6171875A61B2554`.

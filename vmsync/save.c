@@ -6,6 +6,10 @@ unsigned char g_blob[BLOB_SIZE] = {0};
  * Capture: call GetPlayerSaveData on SaveSubsystem
  * ============================================================ */
 void capture() {
+    DWORD64 resolve_start = GetTickCount64();
+    refresh_runtime_objects();
+    log_line("capture: runtime object refresh took %llu ms\n",
+             (unsigned long long)(GetTickCount64() - resolve_start));
     if (!g_savesubsys || !g_savehandler || !g_fnGetObject) {
         log_line("capture: missing subsystem, SaveHandler, or GetObjectSaveData\n");
         return;

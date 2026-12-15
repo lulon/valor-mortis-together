@@ -4,12 +4,14 @@ Updated: 2026-12-15
 
 ## Verified
 - M0 capture gate and quiet-log gate pass.
-- EngineTick post-hook installed at index 94. Per-pawn GetObjectSaveData startup capture returns true with `ActorData.Num=3423`, `AttributeData.Num=120` and valid-looking transform values (unit scale).
+- GameEngine post-Tick hook installs at index 94.
+- Per-pawn GetObjectSaveData startup capture returns true, `ActorData.Num=3423`, `AttributeData.Num=120`, and transform scale=(1,1,1).
 
-## M1 stability issue
-- Repeated queued F7 capture intermittently crashes with AV in `VCRUNTIME140.dll+0x1BBC7`, attempting a vector read from address 0x2.
-- Current experiment uses a fresh 0x120 heap parameter block for every GetObjectSaveData call; build hash `59701D743F738F876200B7D5D0D4BE4A1B1C2135E3679C9D3DE316B12BB7BFD4`.
+## M1 instability and current experiment
+- Repeat queued F7 captures intermittently crash with AV in VCRUNTIME140 while reading from 0x2; fresh heap parameter buffers did not fix it.
+- Current build clears and re-resolves runtime UObject/function pointers immediately before each queued capture, on the game thread, to test stale pointer/GC invalidation.
+- Build hash `BCD5EDA176DBFD27FE59EBC12224F1CBFF78E79A434BA4C5D6171875A61B2554`.
 - F8 restore remains disabled after fall-through-level behavior.
 
 ## Unverified
-- UObject scanning on game thread, repeated capture stability, attribute-list extraction, versioned serialization, transport, write-back, import/export, cross-pawn apply, visuals, combat/world sync, real-PC testing.
+- Repeated capture stability, complete game-thread resolver bootstrap, attribute list construction, versioned serialization, transport, write-back, import/export, cross-pawn apply, visuals, combat/world sync, real-PC testing.

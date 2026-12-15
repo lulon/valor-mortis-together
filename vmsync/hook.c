@@ -312,6 +312,19 @@ void resolve_ids() {
 
 }
 
+void refresh_runtime_objects() {
+    g_savesubsys = 0;
+    g_fnGetPlayer = 0;
+    g_fnGetObject = 0;
+    g_fnPostLoad = 0;
+    g_pawn = 0;
+    g_savehandler = 0;
+    g_fnTryLoadData = 0;
+    g_asc = 0;
+    g_fnSetNumericAttrBase = 0;
+    resolve_ids();
+}
+
 
 
 
