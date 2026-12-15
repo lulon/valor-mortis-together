@@ -249,3 +249,9 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - The new build did not auto-capture. Once the pawn spawned, it installed the EngineTick hook; the user's F7 request was rejected safely by cached-slot validation because `g_savehandler` was still null.
 - Root cause: the bootstrap resolver stopped scanning as soon as it found the pawn. A SaveHandlerComponent that appears earlier in GUObjectArray is skipped because its outer cannot match until the pawn is known. The log showed a valid pawn with `saveH=0` and `asc=0`; no ProcessEvent call ran in this test.
 - Changed bootstrap to continue worker-thread object resolution until both the live pawn and required SaveHandler are found; ASC remains optional. Rebuild SHA-256 will be recorded after compilation. Current game process is still open, so the built fix is not yet installed.
+
+## Single explicit capture verified (2026-12-15 18:21)
+- With startup capture disabled and the resolver waiting for both pawn and SaveHandler, the 18:23 session found all required objects and installed EngineTick hook index 94.
+- One explicit F7 call returned from `GetObjectSaveData` and completed the struct copy: return=1, `bHasSaveData=1`, ActorData.Num=3423, AttributeData.Num=120, and Transform scale=(1,1,1).
+- This confirms one capture in a fresh process is safe and the previous F7 skip was due to missing SaveHandler. Repeated captures remain unsafe: a second call previously faulted inside a game TArray copy. Do not trigger a second F7 in this session while isolating ownership/lifetime of the returned TArray data.
+- Installed build SHA-256 `F2E44D910727DF73F40267E042078D8563BC82F2B344A12A4921044AB13F48F1`; current source pushed as commit `a54b047`.
