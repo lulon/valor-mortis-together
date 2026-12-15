@@ -189,3 +189,9 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 ## M1 retry after rollback capture verification
 - M0 worker-thread rollback passed startup and F7 capture at 11:53; F7 returned `ActorData.Num=3423`, `AttributeData.Num=120`.
 - M1 retry build drains queued work after calling original GameEngine::Tick, so it avoids running the save call inside the active tick body. This is a hypothesis to test, not verified. Build hash `D73CD4AFC16CA9E1204162E19B2EBF8D4470E6CD34982FE81049C2798561D5E2`.
+
+## M1 post-Tick retry runtime evidence (2026-12-15 12:05)
+- Hook installed at GameEngine vtable index 94 with original tick VA `0x7ff6d461a1a0`.
+- Startup queue capture completed: `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=120`.
+- Foreground F7 produced another queued capture with `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=0`; this attempt did not crash.
+- Queue call path is proven for repeated capture, but inconsistent AttributeData means further investigation is needed. M1 gate is not marked complete until all queued ProcessEvent hotkeys are verified and the queue path is stable.
