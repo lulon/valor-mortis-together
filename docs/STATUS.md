@@ -4,18 +4,12 @@ Updated: 2026-12-15
 
 ## Verified
 - M0 capture gate and quiet-log gate pass.
-- Post-Tick EngineTick hook installs at GameEngine vtable index 94.
-- Per-pawn GetObjectSaveData returned true for startup and F7 captures; both report `bHasSaveData=1`, `ActorData.Num=3423`; first `AttributeData.Num=120`, repeat `0`. No crash in latest run.
-- CXXHeaderDump confirms FTransform is 0x60 with Rotation @0, Translation @0x20, Scale3D @0x40. Restore remains disabled after prior fall-through-level observation.
+- EngineTick post-hook installed at index 94. Per-pawn GetObjectSaveData startup capture returns true with `ActorData.Num=3423`, `AttributeData.Num=120` and valid-looking transform values (unit scale).
 
-## Current diagnostic build
-- Adds transform component logging using the confirmed layout so the fall-through issue can be traced.
-- SHA-256 `239610DE317305D9244AAB14FD891B13D74C72DA259EFB5EA0A71E6ADB0BFD1E`.
-- Runtime verification pending.
-
-## M1 remaining
-- UObject resolver scans still run on worker, so game-thread safety is not fully complete.
-- Queue repeated capture has intermittent historical crashes; latest per-pawn capture run is stable so far.
+## M1 stability issue
+- Repeated queued F7 capture intermittently crashes with AV in `VCRUNTIME140.dll+0x1BBC7`, attempting a vector read from address 0x2.
+- Current experiment uses a fresh 0x120 heap parameter block for every GetObjectSaveData call; build hash `59701D743F738F876200B7D5D0D4BE4A1B1C2135E3679C9D3DE316B12BB7BFD4`.
+- F8 restore remains disabled after fall-through-level behavior.
 
 ## Unverified
-- Versioned blob codec, transport, write-back, import/export, cross-pawn apply, visuals, combat/world synchronization, and real-PC test.
+- UObject scanning on game thread, repeated capture stability, attribute-list extraction, versioned serialization, transport, write-back, import/export, cross-pawn apply, visuals, combat/world sync, real-PC testing.

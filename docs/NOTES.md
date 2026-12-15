@@ -220,3 +220,9 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - `GetObjectSaveData` returned true on startup and F7; both captures report `bHasSaveData=1`, `ActorData.Num=3423`, `AttributeData.Num=120` at startup and 0 at F7. No crash in this test.
 - The CXXHeaderDump confirms `FTransform` size 0x60: Rotation @0, Translation @0x20, Scale3D @0x40. Capture diagnostics are being added to report quaternion/position/scale from blob offsets adjusted by Transform @0x10.
 - Diagnostic build hash `239610DE317305D9244AAB14FD891B13D74C72DA259EFB5EA0A71E6ADB0BFD1E`.
+
+## Repeat capture crash: fresh parameter block experiment
+- The 17:48 dump repeats the same AV at `VCRUNTIME140.dll+0x1BBC7`, read from address 0x2 during queued `GetObjectSaveData`.
+- The compiler already 16-byte aligned the local parameter buffer, so an explicit alignment annotation produced no binary change.
+- Next experiment allocates a fresh 0x120-byte parameter block from the process heap per capture, copies the returned `FSerializedSaveData`, then frees only the wrapper. This isolates stack-buffer lifetime/reuse; it does not free internal Unreal arrays.
+- Build hash `59701D743F738F876200B7D5D0D4BE4A1B1C2135E3679C9D3DE316B12BB7BFD4`.

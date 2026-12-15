@@ -10,7 +10,11 @@ void capture() {
         log_line("capture: missing subsystem, SaveHandler, or GetObjectSaveData\n");
         return;
     }
-    unsigned char params[BLOB_SIZE] = {0};
+    unsigned char* params = (unsigned char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, BLOB_SIZE);
+    if (!params) {
+        log_line("capture: parameter allocation failed\n");
+        return;
+    }
     *(void**)params = g_savehandler;
     pProcessEvent(g_savesubsys, g_fnGetObject, params);
     memcpy(g_blob, params + 0x10, 0x100);
@@ -18,6 +22,7 @@ void capture() {
     uint32_t actor_data_num = *(uint32_t*)(g_blob + 0x78 + 0x08);
     log_line("capture: GetObjectSaveData return=%u bHasSaveData=%d ActorData.Num=%u\n",
              params[0x110], has, actor_data_num);
+    HeapFree(GetProcessHeap(), 0, params);
 
     uint32_t attr_data_num = *(uint32_t*)((uintptr_t)g_blob + 0x98 + 0x08);
     log_line("capture: AttributeData.Num=%u\n", attr_data_num);
@@ -35,4 +40,6 @@ void capture() {
 void apply() {
     log_line("apply disabled: captured Transform layout is not validated; restore calls skipped\n");
 }
+
+
 
