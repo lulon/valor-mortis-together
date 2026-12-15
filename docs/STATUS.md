@@ -3,15 +3,14 @@
 Updated: 2026-12-15
 
 ## Verified
-- M0 capture gate and quiet-log gate pass.
-- M1 post-Tick hook installed at Engine vtable index 94; startup and repeated F7 captures run through the queue without crashing.
-- `ActorData.Num=3423`; first capture `AttributeData.Num=120`, subsequent captures `AttributeData.Num=0`.
+- M0 capture gate and quiet-log gate pass. Worker-thread M0 build repeatedly captured ActorData and attributes in prior logs.
 
-## Safety issue
-- F8 queued TryLoadData + PostLoadActorData returned, then user observed falling through the level.
-- Captured Transform layout/value is not validated. F8 restore calls are disabled in source pending transform analysis. Do not use the older restore build.
-- Safety build hash `C6038E5EBE2C1DA43FDE3F2648BF60D234ED5A323C3D32C698D3B960B75581A6`.
+## Safety / M1
+- Queued EngineTick captures were intermittent: some repeat captures succeeded; F7 later crashed with AV in VCRUNTIME140 during vector read at address 0x2.
+- EngineTick hook/queue removed from current source. F7 reverted to the prior worker-thread capture path, which is not M1 compliant but was the last repeated-capture path without observed crash.
+- F8 restore calls disabled after user observed falling through the level; captured Transform is unvalidated.
+- New safety build hash `2B6B59FA212BB2DD13543565A45F14C127061289F794D2A6AE22B82B6DD89CBB`.
 
-## M1 remaining
-- Resolver/object scanning and hook installation still run on worker, so all-UObject-on-game-thread requirement not complete.
-- No versioned blob codec, transport, write-back, import/export, peer visuals, combat/world synchronization, or real-PC test.
+## Unverified
+- Game-thread safety, versioned blob serializer, transport, write-back, import/export, cross-pawn apply, visuals, combat/world sync, real-PC testing.
+- Project directory has no Git metadata; source mirror branch is available on GitHub.

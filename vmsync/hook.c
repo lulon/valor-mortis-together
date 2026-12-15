@@ -4,77 +4,11 @@
 #include <stdbool.h>
 typedef void (*ProcessEvent_t)(void*, void*, void*);
 
-typedef struct QueueItem { SLIST_ENTRY entry; int operation; } QueueItem;
-enum { QUEUE_CAPTURE = 1, QUEUE_APPLY = 2 };
-typedef void (*GameEngineTick_t)(void*, float, bool);
-static SLIST_HEADER g_queue;
-static volatile LONG g_queue_ready = 0;
-static volatile LONG g_queue_pending = 0;
-static GameEngineTick_t g_original_engine_tick = 0;
-
-static void drain_game_queue(void) {
-    PSLIST_ENTRY entry = InterlockedFlushSList(&g_queue);
-    InterlockedExchange(&g_queue_pending, 0);
-    while (entry) {
-        QueueItem* item = CONTAINING_RECORD(entry, QueueItem, entry);
-        entry = entry->Next;
-        if (item->operation == QUEUE_CAPTURE) {
-            log_line("game-thread queue: capture request\n");
-            capture();
-        } else if (item->operation == QUEUE_APPLY) {
-            log_line("game-thread queue: apply request\n");
-            apply();
-        }
-        HeapFree(GetProcessHeap(), 0, item);
-    }
-}
-
-static void game_engine_tick_detour(void* engine, float delta_seconds, bool idle_mode) {
-    g_original_engine_tick(engine, delta_seconds, idle_mode);
-    if (InterlockedCompareExchange(&g_queue_pending, 0, 0)) drain_game_queue();
-}
-
-void queue_request(int operation) {
-    QueueItem* item = (QueueItem*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*item));
-    if (!item || !InterlockedCompareExchange(&g_queue_ready, 0, 0)) {
-        if (item) HeapFree(GetProcessHeap(), 0, item);
-        log_line("game-thread queue: rejected request op=%d\n", operation);
-        return;
-    }
-    item->operation = operation;
-    InterlockedPushEntrySList(&g_queue, &item->entry);
-    InterlockedExchange(&g_queue_pending, 1);
-}
-
-int install_game_thread_hook(void) {
-    if (!readable(g_engine, sizeof(void*))) return 0;
-    uintptr_t* vtable = *(uintptr_t**)g_engine;
-    if (!readable(vtable, 0x100 * sizeof(void*))) return 0;
-    InitializeSListHead(&g_queue);
-    uintptr_t target = gBase + RVA_GAMEENGINE_TICK;
-    for (int i = 0; i < 0x100; ++i) {
-        if (vtable[i] != target) continue;
-        DWORD old_protection;
-        if (!VirtualProtect(&vtable[i], sizeof(void*), PAGE_EXECUTE_READWRITE, &old_protection)) return 0;
-        g_original_engine_tick = (GameEngineTick_t)vtable[i];
-        vtable[i] = (uintptr_t)&game_engine_tick_detour;
-        FlushInstructionCache(GetCurrentProcess(), &vtable[i], sizeof(void*));
-        VirtualProtect(&vtable[i], sizeof(void*), old_protection, &old_protection);
-        InterlockedExchange(&g_queue_ready, 1);
-        log_line("EngineTick post-hook installed index=%d slot=%p original=%p detour=%p\n",
-                 i, &vtable[i], g_original_engine_tick, &game_engine_tick_detour);
-        return 1;
-    }
-    log_line("ERROR: EngineTick RVA not found in GameEngine vtable[0..255]\n");
-    return 0;
-}
-
 /* ============================================================
  * Target class/function names to resolve via FName constructor
  * ============================================================ */
 static const wchar_t* TARGET_BP_PlayerCharacter_C    = L"BP_PlayerCharacter_C";
 static const wchar_t* TARGET_SaveSubsystem           = L"SaveSubsystem";
-static const wchar_t* TARGET_GameEngine              = L"GameEngine";
 static const wchar_t* TARGET_SaveHandlerComponent    = L"SaveHandlerComponent";
 static const wchar_t* TARGET_MTAbilitySystemComponent = L"MTAbilitySystemComponent";
 static const wchar_t* TARGET_PlayerCharacter         = L"PlayerCharacter";
@@ -90,7 +24,6 @@ static const wchar_t* TARGET_SetNumericAttributeBase = L"SetNumericAttributeBase
  * ============================================================ */
 static int g_id_BP_PlayerCharacter_C = 0;
 static int g_id_SaveSubsystem = 0;
-static int g_id_GameEngine = 0;
 static int g_id_SaveHandlerComponent = 0;
 static int g_id_MTAbilitySystemComponent = 0;
 static int g_id_PlayerCharacter = 0;
@@ -186,7 +119,6 @@ void resolve_fname_indices() {
 
     g_id_BP_PlayerCharacter_C    = name_id(TARGET_BP_PlayerCharacter_C);
     g_id_SaveSubsystem           = name_id(TARGET_SaveSubsystem);
-    g_id_GameEngine              = name_id(TARGET_GameEngine);
     g_id_SaveHandlerComponent    = name_id(TARGET_SaveHandlerComponent);
     g_id_MTAbilitySystemComponent = name_id(TARGET_MTAbilitySystemComponent);
     g_id_PlayerCharacter         = name_id(TARGET_PlayerCharacter);
@@ -231,11 +163,6 @@ void resolve_ids() {
                 log_line("SaveSubsystem @ %p\n", o);
             }
         }
-        if (cls_name == g_id_GameEngine && !g_engine) {
-            g_engine = o;
-            log_line("GameEngine instance @ %p\n", o);
-        }
-
         /* Live pawn: BP_PlayerCharacter_C, not CDO */
         if (cls_name == g_id_BP_PlayerCharacter_C) {
             uint8_t flags = 0;

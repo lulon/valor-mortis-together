@@ -205,3 +205,8 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Queued F8 logged TryLoadData and PostLoadActorData returning, but the player fell through the level afterward.
 - Captured Transform bytes are not validated; prior reverse-engineering also saw an implausible scale component. Restore calls are now disabled in source until Transform capture/apply is validated. Do not press F8 on the old build.
 - Safety build hash `C6038E5EBE2C1DA43FDE3F2648BF60D234ED5A323C3D32C698D3B960B75581A6`.
+
+## M1 reverted after intermittent F7 crash (2026-12-15 12:14)
+- Post-Tick queue build crashed on another F7 capture. Minidump AV at `VCRUNTIME140.dll+0x1BBC7`, vector read from address `0x2`; stack again passed through game RVA `0x137A9B7` and sync DLL.
+- Queue/hook removed again; reverted F7 capture to the prior worker-thread path. F8 restore remains disabled due the fall-through-level behavior.
+- New rollback/safe build hash `2B6B59FA212BB2DD13543565A45F14C127061289F794D2A6AE22B82B6DD89CBB`.

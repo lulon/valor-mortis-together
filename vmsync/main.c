@@ -50,11 +50,7 @@ DWORD WINAPI worker(LPVOID arg) {
              g_fnGetPlayer, g_fnGetObject, g_fnPostLoad, g_fnTryLoadData,
              g_fnSetNumericAttrBase);
 
-    if (!install_game_thread_hook()) {
-        log_line("ERROR: EngineTick hook failed; UObject save hotkeys disabled\n");
-        return 0;
-    }
-    queue_request(1);
+    capture();
 
     BYTE prevF7=0, prevF8=0, prevF10=0;
     for (;;) {
@@ -63,8 +59,8 @@ DWORD WINAPI worker(LPVOID arg) {
         BYTE f8 = focused && (GetAsyncKeyState(VK_F8) & 0x8000) ? 1 : 0;
         BYTE f10 = focused && (GetAsyncKeyState(VK_F10) & 0x8000) ? 1 : 0;
 
-        if (f7 && !prevF7) queue_request(1);
-        if (f8 && !prevF8) queue_request(2);
+        if (f7 && !prevF7) capture();
+        if (f8 && !prevF8) apply();
         if (f10 && !prevF10) break;
 
         prevF7 = f7; prevF8 = f8; prevF10 = f10;
