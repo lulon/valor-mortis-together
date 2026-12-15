@@ -210,3 +210,8 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Post-Tick queue build crashed on another F7 capture. Minidump AV at `VCRUNTIME140.dll+0x1BBC7`, vector read from address `0x2`; stack again passed through game RVA `0x137A9B7` and sync DLL.
 - Queue/hook removed again; reverted F7 capture to the prior worker-thread path. F8 restore remains disabled due the fall-through-level behavior.
 - New rollback/safe build hash `2B6B59FA212BB2DD13543565A45F14C127061289F794D2A6AE22B82B6DD89CBB`.
+
+## M1 per-pawn capture path (new attempt)
+- Switched queued capture from `GetPlayerSaveData` to `GetObjectSaveData` with the live pawn's `SaveHandlerComponent`.
+- Build-specific object dump confirms UFunction layout: SaveComponent object @ 0x00, FSerializedSaveData @ 0x10, ReturnValue @ 0x110; current params buffer is 0x120.
+- Build hash `C350496D943A6C3831C47558EECD1300C65AAFB119E5D2F5975A2F783E2F4F55`. Awaiting deployment runtime verification.

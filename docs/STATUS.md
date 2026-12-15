@@ -3,14 +3,15 @@
 Updated: 2026-12-15
 
 ## Verified
-- M0 capture gate and quiet-log gate pass. Worker-thread M0 build repeatedly captured ActorData and attributes in prior logs.
+- M0 resolver and F7 capture gate pass.
+- Captured Transform restore is disabled after F8 caused the player to fall through the level.
+- UE4SS resolves GameEngine::Tick at per-build vtable index 94. Pre-Tick queue caused intermittent repeat-capture crashes; post-Tick queue passed some captures but also later crashed when using GetPlayerSaveData.
 
-## Safety / M1
-- Queued EngineTick captures were intermittent: some repeat captures succeeded; F7 later crashed with AV in VCRUNTIME140 during vector read at address 0x2.
-- EngineTick hook/queue removed from current source. F7 reverted to the prior worker-thread capture path, which is not M1 compliant but was the last repeated-capture path without observed crash.
-- F8 restore calls disabled after user observed falling through the level; captured Transform is unvalidated.
-- New safety build hash `2B6B59FA212BB2DD13543565A45F14C127061289F794D2A6AE22B82B6DD89CBB`.
+## Current M1 experiment, runtime pending
+- Queued capture now calls `GetObjectSaveData` with the pawn SaveHandler, not the global `GetPlayerSaveData` function.
+- Object dump confirms parameter layout: SaveComponent @ 0x00, Data @ 0x10, ReturnValue @ 0x110; 0x120 params allocation.
+- Build hash `C350496D943A6C3831C47558EECD1300C65AAFB119E5D2F5975A2F783E2F4F55`.
+- Awaiting fresh log; no safety claim yet.
 
 ## Unverified
-- Game-thread safety, versioned blob serializer, transport, write-back, import/export, cross-pawn apply, visuals, combat/world sync, real-PC testing.
-- Project directory has no Git metadata; source mirror branch is available on GitHub.
+- Full object scanning on game thread, versioned blob codec, transport, write-back, import/export, cross-pawn apply, visuals, combat/world synchronization, and real-PC test.

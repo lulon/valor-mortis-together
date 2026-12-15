@@ -6,15 +6,18 @@ unsigned char g_blob[BLOB_SIZE] = {0};
  * Capture: call GetPlayerSaveData on SaveSubsystem
  * ============================================================ */
 void capture() {
-    if (!g_savesubsys || !g_fnGetPlayer) {
-        log_line("capture: missing subsys or fn\n");
+    if (!g_savesubsys || !g_savehandler || !g_fnGetObject) {
+        log_line("capture: missing subsystem, SaveHandler, or GetObjectSaveData\n");
         return;
     }
-    memset(g_blob, 0, BLOB_SIZE);
-    pProcessEvent(g_savesubsys, g_fnGetPlayer, g_blob);
+    unsigned char params[BLOB_SIZE] = {0};
+    *(void**)params = g_savehandler;
+    pProcessEvent(g_savesubsys, g_fnGetObject, params);
+    memcpy(g_blob, params + 0x10, 0x100);
     uint8_t has = g_blob[0xF8];
     uint32_t actor_data_num = *(uint32_t*)(g_blob + 0x78 + 0x08);
-    log_line("capture: bHasSaveData=%d ActorData.Num=%u\n", has, actor_data_num);
+    log_line("capture: GetObjectSaveData return=%u bHasSaveData=%d ActorData.Num=%u\n",
+             params[0x110], has, actor_data_num);
 
     uint32_t attr_data_num = *(uint32_t*)((uintptr_t)g_blob + 0x98 + 0x08);
     log_line("capture: AttributeData.Num=%u\n", attr_data_num);
