@@ -231,3 +231,10 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Fresh per-call heap params did not change the repeat-capture crash; second queued F7 still failed.
 - New build clears cached SaveSubsystem, pawn, SaveHandler, ASC, and UFunction pointers and rescans the object array immediately before each queued capture. This tests pointer lifetime/GC invalidation, and also moves refresh scanning onto the game thread.
 - Build hash `BCD5EDA176DBFD27FE59EBC12224F1CBFF78E79A434BA4C5D6171875A61B2554`.
+
+## Crash dump and bounded refresh build (2026-12-15 18:00)
+- The 18:00:19.927 minidump records an access violation (`0xC0000005`) at `VCRUNTIME140.dll+0x1BD49`, reading `0x21F51A6A000`. The crashing thread stack returns through game RVA `0x137A9B7`; the last runtime log reports the full resolver scan took 16,813 ms and then stopped before a capture result. The currently deployed BCD5 build rescanned the entire UObject array on each capture, causing the long game-thread stall before this failure.
+- Replaced per-capture full rescans with constant-time checks of cached UObject slots, object identity, class IDs, SaveHandler outer, and function name. Invalid cached references now skip capture instead of launching another multi-second scan.
+- Added logs immediately before/after `GetObjectSaveData` ProcessEvent and after the struct copy to isolate the remaining crash boundary.
+- Built and deployed DLL SHA-256 `578B63F75619F092A85B83D17A4AA55CB962AA1661C73AC06A0CE9A08C598056`; prior DLL is retained as `main.dll.pre-cache-20261215`.
+- This removes the known 16–17 second refresh stall in source, but the access violation inside the save API remains unresolved until the call-boundary log is checked in a fresh run. Do not press F8; restore is still disabled.

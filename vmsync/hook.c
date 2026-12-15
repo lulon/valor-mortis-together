@@ -100,6 +100,13 @@ static int g_id_GetObjectSaveData = 0;
 static int g_id_PostLoadActorData = 0;
 static int g_id_TryLoadData = 0;
 static int g_id_SetNumericAttributeBase = 0;
+static int g_slot_SaveSubsystem = -1;
+static int g_slot_Pawn = -1;
+static int g_slot_SaveHandler = -1;
+static int g_slot_ASC = -1;
+static int g_slot_GetObject = -1;
+static int g_slot_PostLoad = -1;
+static int g_slot_TryLoad = -1;
 
 /* ============================================================
  * Helpers
@@ -228,6 +235,7 @@ void resolve_ids() {
         if (cls_name == g_id_SaveSubsystem) {
             if (!g_savesubsys) {
                 g_savesubsys = o;
+                g_slot_SaveSubsystem = i;
                 log_line("SaveSubsystem @ %p\n", o);
             }
         }
@@ -243,6 +251,7 @@ void resolve_ids() {
             if ((flags & 0x30) == 0) {
                 if (!g_pawn) {
                     g_pawn = o;
+                    g_slot_Pawn = i;
                     log_line("Live pawn @ %p (flags=%02x)\n", o, flags);
                 }
             }
@@ -254,6 +263,7 @@ void resolve_ids() {
             if (outer == g_pawn) {
                 if (!g_savehandler) {
                     g_savehandler = o;
+                    g_slot_SaveHandler = i;
                     log_line("SaveHandlerComponent @ %p\n", o);
                 }
             }
@@ -265,6 +275,7 @@ void resolve_ids() {
             if (outer == g_pawn) {
                 if (!g_asc) {
                     g_asc = o;
+                    g_slot_ASC = i;
                     log_line("MTAbilitySystemComponent @ %p\n", o);
                 }
             }
@@ -286,18 +297,21 @@ void resolve_ids() {
             if (fn_nm == g_id_GetObjectSaveData && outer_nm == g_id_SaveSubsystem) {
                 if (!g_fnGetObject) {
                     g_fnGetObject = o;
+                    g_slot_GetObject = i;
                     log_line("GetObjectSaveData fn @ %p\n", o);
                 }
             }
             if (fn_nm == g_id_PostLoadActorData && outer_nm == g_id_PlayerCharacter) {
                 if (!g_fnPostLoad) {
                     g_fnPostLoad = o;
+                    g_slot_PostLoad = i;
                     log_line("PostLoadActorData fn @ %p\n", o);
                 }
             }
             if (fn_nm == g_id_TryLoadData && outer_nm == g_id_SaveHandlerComponent) {
                 if (!g_fnTryLoadData) {
                     g_fnTryLoadData = o;
+                    g_slot_TryLoad = i;
                     log_line("TryLoadData fn @ %p\n", o);
                 }
             }
@@ -312,17 +326,22 @@ void resolve_ids() {
 
 }
 
-void refresh_runtime_objects() {
-    g_savesubsys = 0;
-    g_fnGetPlayer = 0;
-    g_fnGetObject = 0;
-    g_fnPostLoad = 0;
-    g_pawn = 0;
-    g_savehandler = 0;
-    g_fnTryLoadData = 0;
-    g_asc = 0;
-    g_fnSetNumericAttrBase = 0;
-    resolve_ids();
+static int slot_still_matches(int slot, void* object, int expected_class) {
+    if (slot < 0 || !object || obj_at(slot) != object) return 0;
+    return cls_name_idx(object) == expected_class;
+}
+
+int refresh_runtime_objects() {
+    int valid = slot_still_matches(g_slot_SaveSubsystem, g_savesubsys, g_id_SaveSubsystem) &&
+                slot_still_matches(g_slot_Pawn, g_pawn, g_id_BP_PlayerCharacter_C) &&
+                slot_still_matches(g_slot_SaveHandler, g_savehandler, g_id_SaveHandlerComponent) &&
+                slot_still_matches(g_slot_GetObject, g_fnGetObject, g_id_Function);
+    if (valid) {
+        valid = *(void**)((char*)g_savehandler + 0x20) == g_pawn &&
+                nm_idx(g_fnGetObject) == g_id_GetObjectSaveData;
+    }
+    if (!valid) log_line("capture: cached UObject slot validation failed; skipping capture\n");
+    return valid;
 }
 
 

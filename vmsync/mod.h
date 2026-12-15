@@ -28,7 +28,7 @@ void* obj_at(int i);
 void log_line(const char* fmt, ...);
 void resolve_fname_indices(void);
 void resolve_ids(void);
-void refresh_runtime_objects(void);
+int refresh_runtime_objects(void);
 void capture(void);
 void apply(void);
 DWORD WINAPI worker(LPVOID arg);

@@ -3,13 +3,10 @@
 
 unsigned char g_blob[BLOB_SIZE] = {0};
 /* ============================================================
- * Capture: call GetPlayerSaveData on SaveSubsystem
+ * Capture: call GetObjectSaveData on SaveSubsystem for the live pawn's handler
  * ============================================================ */
 void capture() {
-    DWORD64 resolve_start = GetTickCount64();
-    refresh_runtime_objects();
-    log_line("capture: runtime object refresh took %llu ms\n",
-             (unsigned long long)(GetTickCount64() - resolve_start));
+    if (!refresh_runtime_objects()) return;
     if (!g_savesubsys || !g_savehandler || !g_fnGetObject) {
         log_line("capture: missing subsystem, SaveHandler, or GetObjectSaveData\n");
         return;
@@ -20,8 +17,12 @@ void capture() {
         return;
     }
     *(void**)params = g_savehandler;
+    log_line("capture: calling GetObjectSaveData ProcessEvent handler=%p function=%p params=%p\n",
+             g_savehandler, g_fnGetObject, params);
     pProcessEvent(g_savesubsys, g_fnGetObject, params);
+    log_line("capture: GetObjectSaveData ProcessEvent returned\n");
     memcpy(g_blob, params + 0x10, 0x100);
+    log_line("capture: copied FSerializedSaveData result\n");
     uint8_t has = g_blob[0xF8];
     uint32_t actor_data_num = *(uint32_t*)(g_blob + 0x78 + 0x08);
     log_line("capture: GetObjectSaveData return=%u bHasSaveData=%d ActorData.Num=%u\n",
