@@ -293,3 +293,9 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - `vmsync/build.sh` now includes `blob.c`. The source compiles from `vmsync/`; a follow-up `-Wall -Wextra` build completed without warnings after removing unused code and making `readable()` validate spans across memory regions.
 - Source build SHA-256: `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA`. Both the release build and the `-Wall -Wextra` build compile cleanly. Installed at the Steam mod path after the user closed the game; the previous DLL is backed up as `main.dll.pre-vmsy-20261216` (hash `0A8E5263EB10D896D44DE3B4F10DA2EE14AF412ED6B8AB6C17F330ACBDC4ADE7`). Archived the previous log and cleared the active log. Runtime codec/CRC/file output is pending the next F7 capture.
 - F8 remains disabled. The prior restore path caused unsafe movement, and `SetNumericAttributeBase` still resolves to zero in the runtime log; the apply portion of the M2 gate remains open. Do not start cross-pawn apply/network work until safe same-pawn attribute restore is established.
+
+## M2 codec runtime capture (2026-12-16 10:09)
+- Installed build `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA` loaded. F7 first detected a stale SaveSubsystem, refreshed it on the worker, then retried capture through the game-thread queue.
+- Runtime reported `VMSY codec round-trip ok version=1 actor=3423 attributes=121 effects=0 crc32=d1995623 bytes=9504` and `snapshot: wrote 9504 bytes ... character.vmb`.
+- Parsed the generated file independently: exact frame length and payload boundaries, version/type, all 121 records, and CRC32 matched. File SHA-256 `d77f748e2e5acf88a29ddc5285ad2decc5c7382e85237061c12bcdc5cfff59e2`.
+- This passes the M2 capture/serialize/decode/file subgate. The required same-pawn attribute apply check is not passed; `SetNumericAttributeBase` remains unresolved and F8 stays disabled.

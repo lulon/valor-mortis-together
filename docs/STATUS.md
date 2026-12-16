@@ -11,7 +11,9 @@ Updated: 2026-12-16
 ## Current M2 work
 - Added `vmsync/blob.c` for the explicit little-endian `VMSY` v1 character frame, bounded decoding, and CRC32 validation. The frame carries Guid, Transform, saved-permanently flag, owned ActorData, live current attribute pairs, and copied ActiveEffectsData bytes.
 - F7 now validates a decode round-trip and queues the finished `.vmb` bytes to the worker thread for an atomic write to `%LOCALAPPDATA%\Minotaur\Saved\SaveGames\vmcoop\character.vmb`.
-- Updated source build SHA-256: `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA`; both the release build and a `-Wall -Wextra` build compile cleanly. It is installed at the Steam mod path; the prior DLL is backed up as `main.dll.pre-vmsy-20261216`. The prior log is archived and the active log cleared. Fresh codec round-trip and file output are pending the next F7 run.
+- Updated source build SHA-256: `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA`; both the release build and a `-Wall -Wextra` build compile cleanly. It is installed at the Steam mod path; the prior DLL is backed up as `main.dll.pre-vmsy-20261216`.
+- Fresh runtime proof at 10:09: stale SaveSubsystem detected, worker refresh resolved it, and F7 retried on the game thread. The log reports `VMSY codec round-trip ok version=1 actor=3423 attributes=121 effects=0 crc32=d1995623 bytes=9504`, followed by the worker writing `character.vmb`.
+- Independently parsed `%LOCALAPPDATA%\Minotaur\Saved\SaveGames\vmcoop\character.vmb`: 9,504 bytes, version 1/type 1, ActorData 3,423 bytes, 121 attributes, effects 0, CRC32 `d1995623`; file SHA-256 `d77f748e2e5acf88a29ddc5285ad2decc5c7382e85237061c12bcdc5cfff59e2`. This verifies capture/encode/decode/file output only; same-pawn apply remains unverified.
 
 ## Unverified or blocked
 - M2's apply gate is still open. F8 restore remains disabled after the earlier restore path caused fall-through/unsafe movement. The runtime resolver still reports `SetNumericAttributeBase` as unavailable (`fnSet=0`), so no attribute write-back is enabled.

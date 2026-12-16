@@ -8,7 +8,8 @@ native null-guard patch. **Work in progress.**
 - ✅ Host starts a listen server; a 2nd player connects into the same world.
 - ✅ Both players are controllable and visible to each other.
 - ✅ Native F7 capture runs through the game-thread queue and refreshes stale UObject references off-thread.
-- 🔄 M2 codec source now writes a versioned `.vmb` snapshot with ActorData, live attribute values, and a CRC. Runtime validation on the installed DLL is pending.
+- ✅ F7 now exports a versioned `.vmb`; a fresh runtime capture validated the codec round-trip and CRC for 3,423 ActorData bytes and 121 attributes.
+- ⚠️ Safe attribute apply is still blocked; F8 restore remains disabled.
 - 🔜 Import/apply, pre-join character transfer, and separated per-player co-op persistence are not implemented yet.
 - ⚠️ F8 restore remains disabled; see `docs/STATUS.md` for the capture and codec verification state.
 
