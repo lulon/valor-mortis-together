@@ -281,3 +281,7 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Added descriptors for 12 generated `UGSCAttributeSetBase` subclasses and their 128 `FGameplayAttributeData` fields from the installed SDK. Runtime discovery matches each live set by class and pawn outer; capture stores each field's BaseValue and CurrentValue and logs key progression/flask/health samples. Stale attribute sets participate in the off-thread refresh check.
 - Added an owned copy of the ActorData bytes before freeing the ProcessEvent parameter buffer. The stable `g_blob` ActorData TArray now points to that copy. ComponentData and ActiveEffectsData are still reported by count only; their nested arrays and the AttributeData map are not yet deep-copied.
 - Built DLL SHA-256 `0A8E5263EB10D896D44DE3B4F10DA2EE14AF412ED6B8AB6C17F330ACBDC4ADE7`. It compiles in both Desktop and repo source. The game is still using the prior installed DLL; this M2 build awaits a full game exit before deployment.
+
+## M2 DLL deployed (2026-12-16)
+- User closed the game; installed the M2 build at the Steam mod path and retained the previous DLL as `main.dll.pre-m2-attrs-20261216`.
+- Installed SHA-256 matches the reproducible source build: `0A8E5263EB10D896D44DE3B4F10DA2EE14AF412ED6B8AB6C17F330ACBDC4ADE7`. Logs cleared. Runtime validation of live AttributeSet discovery and owned ActorData copy is pending.
