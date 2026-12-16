@@ -267,3 +267,9 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - The CDO filter worked: runtime selected a heap UObject SaveSubsystem with flags `0x00`, while GameEngine was flags `0x40`; pawn and SaveHandler were found. One F7 was safely skipped because the cached-slot guard failed, before ProcessEvent.
 - Added per-slot mismatch diagnostics and a worker-thread-only cache refresh. On stale references the game thread now skips capture and signals the worker; the worker resets/re-resolves runtime UObjects off the game thread, then retries that one skipped capture after the live objects are found. This avoids returning to a multi-second game-thread scan.
 - Build SHA-256 `E939075EBADD2C15B24E8BD9DC7244FBE1051BAFE222B2B3ACF19DF7328B5A91`. The game is currently running, so this build is prepared but not yet installed.
+
+## Worker cache refresh runtime pass (2026-12-16 09:09)
+- The 09:09 session initially resolved a live subsystem, then by the 09:20 F7 its saved GUObjectArray slot pointed to a different object with invalid class memory (`class=-1`). The game thread skipped the call and requested a worker refresh.
+- Worker refresh found a replacement live SaveSubsystem (`flags=00`, distinct live UObject), kept the same pawn and SaveHandler, then retried the single F7 request.
+- Retry returned successfully: `bHasSaveData=1`, ActorData.Num=3423, AttributeData.Num=120, unit transform scale. No game freeze or crash was reported in this run.
+- This confirms stale-reference recovery works off the game thread. The live-subsystem repeat-call path still needs one more F7 in the same process to verify stable repeated capture. Build hash `E939075EBADD2C15B24E8BD9DC7244FBE1051BAFE222B2B3ACF19DF7328B5A91`.
