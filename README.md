@@ -9,9 +9,8 @@ native null-guard patch. **Work in progress.**
 - ✅ Both players are controllable and visible to each other.
 - ✅ Native F7 capture runs through the game-thread queue and refreshes stale UObject references off-thread.
 - ✅ F7 now exports a versioned `.vmb`; a fresh runtime capture validated the codec round-trip and CRC for 3,423 ActorData bytes and 121 attributes.
-- ⚠️ Safe attribute apply is still blocked; F8 restore remains disabled.
+- ⚠️ Same-pawn apply is still unverified. The installed DLL keeps F8 disabled; the next source build has a transform-suppressed `PostLoadActorData` trial that still needs a runtime check.
 - 🔜 Import/apply, pre-join character transfer, and separated per-player co-op persistence are not implemented yet.
-- ⚠️ F8 restore remains disabled; see `docs/STATUS.md` for the capture and codec verification state.
 
 ## Install (host and client)
 1. Install [ZeroTier](https://www.zerotier.com/download/) on both PCs and join the same

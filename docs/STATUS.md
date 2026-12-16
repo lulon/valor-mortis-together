@@ -16,6 +16,7 @@ Updated: 2026-12-16
 - Independently parsed `%LOCALAPPDATA%\Minotaur\Saved\SaveGames\vmcoop\character.vmb`: 9,504 bytes, version 1/type 1, ActorData 3,423 bytes, 121 attributes, effects 0, CRC32 `d1995623`; file SHA-256 `d77f748e2e5acf88a29ddc5285ad2decc5c7382e85237061c12bcdc5cfff59e2`. This verifies capture/encode/decode/file output only; same-pawn apply remains unverified.
 
 ## Unverified or blocked
-- M2's apply gate is still open. F8 restore remains disabled after the earlier restore path caused fall-through/unsafe movement. The runtime resolver still reports `SetNumericAttributeBase` as unavailable (`fnSet=0`), so no attribute write-back is enabled.
+- M2's apply gate is still open. F8 is disabled in the installed DLL after the earlier combined restore caused fall-through/unsafe movement. A new source candidate calls only `PostLoadActorData`, temporarily turns off SaveHandler transform/component/effect flags, and leaves attribute saving on; it deliberately skips `TryLoadData`. This candidate builds cleanly but has not been installed or runtime-tested.
+- The requested `SetNumericAttributeBase` lookup is not a reflected UFunction in this build's object dump (`fnSet=0`), although Epic documents it as a native C++ API method. The ProcessEvent route from the task cannot resolve it; a verified native call target or safe reflected fallback is still needed for portable attribute import.
 - Do not begin M3 cross-pawn apply until the M2 capture/serialize/decode/apply gate has safe runtime evidence.
 - Network transport, automatic pre-join transfer, per-player co-op persistence/write-back, full peer bodies/weapons/montages, enemy/world sync, and two-PC ZeroTier validation are not implemented or verified.

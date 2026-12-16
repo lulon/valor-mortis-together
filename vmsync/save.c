@@ -6,6 +6,48 @@ static unsigned char* g_actor_data_owned = 0;
 static uint32_t g_actor_data_owned_size = 0;
 static unsigned char* g_effect_data_owned = 0;
 static uint32_t g_effect_data_owned_size = 0;
+static unsigned char g_local_restore_blob[0x100] = {0};
+static AttrValue g_restore_attributes[ATTR_MAX_VALUES];
+static int g_restore_attribute_count = 0;
+static uint32_t g_restore_attribute_map_count = 0;
+static int g_local_restore_ready = 0;
+
+static const AttrValue* find_attribute(const AttrValue* values, int count, const char* key) {
+    for (int i = 0; i < count; ++i)
+        if (strcmp(values[i].key, key) == 0) return &values[i];
+    return 0;
+}
+
+static void save_local_restore_copy(unsigned char* serialized,
+                                    int actor_data_owned, int effect_data_owned,
+                                    int captured_attributes, uint32_t attribute_map_count) {
+    memcpy(g_local_restore_blob, serialized, 0x100);
+    *(uintptr_t*)(g_local_restore_blob + 0x78) = (uintptr_t)g_actor_data_owned;
+    *(int32_t*)(g_local_restore_blob + 0x80) = (int32_t)g_actor_data_owned_size;
+    *(int32_t*)(g_local_restore_blob + 0x84) = (int32_t)g_actor_data_owned_size;
+    *(uintptr_t*)(g_local_restore_blob + 0xE8) = (uintptr_t)g_effect_data_owned;
+    *(int32_t*)(g_local_restore_blob + 0xF0) = (int32_t)g_effect_data_owned_size;
+    *(int32_t*)(g_local_restore_blob + 0xF4) = (int32_t)g_effect_data_owned_size;
+    memset(g_local_restore_blob + 0x88, 0, 0x10);
+    g_restore_attribute_map_count = attribute_map_count;
+    g_restore_attribute_count = captured_attributes;
+    if (captured_attributes > 0 && captured_attributes <= ATTR_MAX_VALUES)
+        memcpy(g_restore_attributes, attributes_data(),
+               (size_t)captured_attributes * sizeof(AttrValue));
+    g_local_restore_ready = g_local_restore_blob[0xF8] && actor_data_owned &&
+                            effect_data_owned && attribute_map_count > 0 &&
+                            captured_attributes > 0 && captured_attributes <= ATTR_MAX_VALUES;
+}
+
+static void log_restore_attribute(const char* key, const AttrValue* before, int before_count,
+                                 const AttrValue* after, int after_count) {
+    const AttrValue* saved = find_attribute(g_restore_attributes, g_restore_attribute_count, key);
+    const AttrValue* old_value = find_attribute(before, before_count, key);
+    const AttrValue* new_value = find_attribute(after, after_count, key);
+    if (!saved || !old_value || !new_value) return;
+    log_line("apply: %s saved=%.2f before=%.2f after=%.2f\n",
+             key, saved->current, old_value->current, new_value->current);
+}
 
 static int copy_tarray(unsigned char* serialized, size_t offset,
                        unsigned char** owned, uint32_t* owned_size,
@@ -74,10 +116,13 @@ void capture() {
     uint8_t has = g_blob[0xF8];
     uint32_t actor_data_num = g_actor_data_owned_size;
     int captured_attributes = attributes_capture();
+    save_local_restore_copy(params + 0x10, actor_data_owned, effect_data_owned,
+                            captured_attributes, attribute_map_num);
     log_line("capture: GetObjectSaveData return=%u bHasSaveData=%d ActorData.Num=%u owned=%d ComponentData.Num=%u ActiveEffects.Num=%u\n",
              params[0x110], has, actor_data_num, actor_data_owned && effect_data_owned,
              component_data_num, active_effects_num);
-    log_line("capture: live AttributeSet values=%d\n", captured_attributes);
+    log_line("capture: live AttributeSet values=%d localRestoreReady=%d\n",
+             captured_attributes, g_local_restore_ready);
     memset(g_blob + 0x88, 0, 0x10);
     memset(g_blob + 0x98, 0, 0x50);
     HeapFree(GetProcessHeap(), 0, params);
@@ -95,12 +140,60 @@ void capture() {
         log_line("snapshot: export skipped because capture data is incomplete\n");
 }
 
-/* ============================================================
- * Apply the SaveHandler's TryLoadData and then the captured blob through
- * PostLoadActorData. The flask/HP test verified this combined path only.
- * ============================================================ */
 void apply() {
-    log_line("apply disabled: captured Transform layout is not validated; restore calls skipped\n");
+    if (!g_local_restore_ready || !g_fnPostLoad || !g_pawn || !g_savehandler) {
+        log_line("apply skipped: no complete local restore snapshot or PostLoadActorData target\n");
+        return;
+    }
+    if (!refresh_runtime_objects()) {
+        log_line("apply skipped: runtime UObject references need worker refresh\n");
+        return;
+    }
+    unsigned char* flags = (unsigned char*)g_savehandler + SAVE_HANDLER_FLAGS_OFFSET;
+    if (!readable(flags, SAVE_HANDLER_FLAGS_SIZE)) {
+        log_line("apply skipped: SaveHandler flags are unreadable\n");
+        return;
+    }
+    uintptr_t map_elements = *(uintptr_t*)(g_local_restore_blob + 0x98);
+    int32_t map_count = *(int32_t*)(g_local_restore_blob + 0xA0);
+    int32_t map_capacity = *(int32_t*)(g_local_restore_blob + 0xA4);
+    if (map_count <= 0 || (uint32_t)map_count != g_restore_attribute_map_count ||
+        map_capacity < map_count || !map_elements || !readable((void*)map_elements, 0x10)) {
+        log_line("apply skipped: retained AttributeData map failed validation count=%d max=%d data=%p\n",
+                 map_count, map_capacity, (void*)map_elements);
+        return;
+    }
+
+    AttrValue before[ATTR_MAX_VALUES];
+    int before_count = attributes_capture();
+    if (before_count > 0 && before_count <= ATTR_MAX_VALUES)
+        memcpy(before, attributes_data(), (size_t)before_count * sizeof(AttrValue));
+    unsigned char old_flags[SAVE_HANDLER_FLAGS_SIZE];
+    memcpy(old_flags, flags, sizeof(old_flags));
+    unsigned char* params = (unsigned char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, BLOB_SIZE);
+    if (!params) {
+        log_line("apply skipped: parameter allocation failed\n");
+        return;
+    }
+    memcpy(params, g_local_restore_blob, 0x100);
+    flags[SAVE_HANDLER_SAVE_TRANSFORM] = 0;
+    flags[SAVE_HANDLER_SAVE_ATTRIBUTES] = 1;
+    flags[SAVE_HANDLER_SAVE_COMPONENTS] = 0;
+    flags[SAVE_HANDLER_SAVE_EFFECTS] = 0;
+    log_line("apply: calling PostLoadActorData only; Transform off, attributes on, components/effects off\n");
+    pProcessEvent(g_pawn, g_fnPostLoad, params);
+    log_line("apply: PostLoadActorData returned; TryLoadData was not called\n");
+    memcpy(flags, old_flags, sizeof(old_flags));
+    HeapFree(GetProcessHeap(), 0, params);
+
+    int after_count = attributes_capture();
+    const AttrValue* after = attributes_data();
+    log_restore_attribute("CharacterProgressionAttributeSet.VigorLevel", before, before_count,
+                         after, after_count);
+    log_restore_attribute("FlasksAttributeSet.HealingFlasks", before, before_count,
+                         after, after_count);
+    log_restore_attribute("HealthAndResistancesAttributeSet.Health", before, before_count,
+                         after, after_count);
 }
 
 
