@@ -11,7 +11,7 @@ Updated: 2026-12-16
 ## Current M2 work
 - Added `vmsync/blob.c` for the explicit little-endian `VMSY` v1 character frame, bounded decoding, and CRC32 validation. The frame carries Guid, Transform, saved-permanently flag, owned ActorData, live current attribute pairs, and copied ActiveEffectsData bytes.
 - F7 now validates a decode round-trip and queues the finished `.vmb` bytes to the worker thread for an atomic write to `%LOCALAPPDATA%\Minotaur\Saved\SaveGames\vmcoop\character.vmb`.
-- Updated source build SHA-256: `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA`; both the release build and a `-Wall -Wextra` build compile cleanly. The game is still using the previous installed DLL, so codec round-trip and file output have not yet been confirmed by a fresh runtime log.
+- Updated source build SHA-256: `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA`; both the release build and a `-Wall -Wextra` build compile cleanly. It is installed at the Steam mod path; the prior DLL is backed up as `main.dll.pre-vmsy-20261216`. The prior log is archived and the active log cleared. Fresh codec round-trip and file output are pending the next F7 run.
 
 ## Unverified or blocked
 - M2's apply gate is still open. F8 restore remains disabled after the earlier restore path caused fall-through/unsafe movement. The runtime resolver still reports `SetNumericAttributeBase` as unavailable (`fnSet=0`), so no attribute write-back is enabled.
