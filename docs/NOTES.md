@@ -285,3 +285,11 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 ## M2 DLL deployed (2026-12-16)
 - User closed the game; installed the M2 build at the Steam mod path and retained the previous DLL as `main.dll.pre-m2-attrs-20261216`.
 - Installed SHA-256 matches the reproducible source build: `0A8E5263EB10D896D44DE3B4F10DA2EE14AF412ED6B8AB6C17F330ACBDC4ADE7`. Logs cleared. Runtime validation of live AttributeSet discovery and owned ActorData copy is pending.
+
+## M2 codec source build (2026-12-16)
+- Added `vmsync/blob.c`: explicit little-endian `VMSY` version 1 frames with character type, payload length, CRC32, Guid, raw 0x60 Transform, `bSavedPermanently`, bounded ActorData, live current attribute pairs (`SetName::Property`), and copied ActiveEffectsData bytes. Decode checks version, lengths, attribute name/value encodings, and CRC before accepting a frame.
+- After F7 capture, the source validates the decoded fields against the captured inputs, then queues the `.vmb` bytes for a worker-thread atomic write to `%LOCALAPPDATA%\Minotaur\Saved\SaveGames\vmcoop\character.vmb`. The engine AttributeData TMap and ComponentData TArray are zeroed in the in-memory snapshot so no dangling engine allocations survive the ProcessEvent parameter buffer.
+- Added ActiveEffectsData deep-copying before the ProcessEvent buffer is freed. The observed runtime sample had zero active effects and zero ComponentData entries.
+- `vmsync/build.sh` now includes `blob.c`. The source compiles from `vmsync/`; a follow-up `-Wall -Wextra` build completed without warnings after removing unused code and making `readable()` validate spans across memory regions.
+- Source build SHA-256: `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA`. Both the release build and the `-Wall -Wextra` build compile cleanly. This source has not yet been deployed. The game process is open, still running the preceding DLL; runtime codec/CRC/file output is pending.
+- F8 remains disabled. The prior restore path caused unsafe movement, and `SetNumericAttributeBase` still resolves to zero in the runtime log; the apply portion of the M2 gate remains open. Do not start cross-pawn apply/network work until safe same-pawn attribute restore is established.

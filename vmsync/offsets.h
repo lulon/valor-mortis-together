@@ -14,5 +14,15 @@
 #define ITEM_STRIDE 0x18
 #define ITEM_OBJOFF 0x08
 #define BLOB_SIZE 0x120
+#define VMSY_VERSION 1
+#define VMSY_TYPE_CHARACTER 1
+#define VMSY_HEADER_SIZE 11
+#define VMSY_TRAILER_SIZE 4
+#define VMSY_MAX_ACTOR_BYTES (8u * 1024u * 1024u)
+#define VMSY_MAX_EFFECT_BYTES (8u * 1024u * 1024u)
+#define VMSY_MAX_ATTRIBUTES 4096u
+#define VMSY_MAX_ATTRIBUTE_NAME 255u
+#define VMSY_OUTPUT_DIR L"\\Minotaur\\Saved\\SaveGames\\vmcoop"
+#define VMSY_OUTPUT_NAME L"character.vmb"
 
 #endif

@@ -4,34 +4,35 @@
 unsigned char g_blob[BLOB_SIZE] = {0};
 static unsigned char* g_actor_data_owned = 0;
 static uint32_t g_actor_data_owned_size = 0;
+static unsigned char* g_effect_data_owned = 0;
+static uint32_t g_effect_data_owned_size = 0;
 
-static int copy_actor_data(unsigned char* serialized) {
-    uintptr_t source = *(uintptr_t*)(serialized + 0x78);
-    int32_t count = *(int32_t*)(serialized + 0x80);
-    int32_t capacity = *(int32_t*)(serialized + 0x84);
-    if (count < 0 || count > 64 * 1024 * 1024 || capacity < count ||
+static int copy_tarray(unsigned char* serialized, size_t offset,
+                       unsigned char** owned, uint32_t* owned_size,
+                       uint32_t maximum, const char* label) {
+    uintptr_t source = *(uintptr_t*)(serialized + offset);
+    int32_t count = *(int32_t*)(serialized + offset + 8);
+    int32_t capacity = *(int32_t*)(serialized + offset + 12);
+    if (count < 0 || (uint32_t)count > maximum || capacity < count ||
         (count > 0 && (!source || !readable((void*)source, (size_t)count)))) {
-        log_line("capture: invalid ActorData array source=%p num=%d max=%d; owned copy skipped\n",
-                 (void*)source, count, capacity);
+        log_line("capture: invalid %s array source=%p num=%d max=%d; owned copy skipped\n",
+                 label, (void*)source, count, capacity);
         return 0;
     }
     unsigned char* copy = 0;
     if (count > 0) {
         copy = (unsigned char*)HeapAlloc(GetProcessHeap(), 0, (SIZE_T)count);
         if (!copy) {
-            log_line("capture: ActorData allocation failed for %d bytes\n", count);
+            log_line("capture: %s allocation failed for %d bytes\n", label, count);
             return 0;
         }
         memcpy(copy, (void*)source, (size_t)count);
     }
-    if (g_actor_data_owned) HeapFree(GetProcessHeap(), 0, g_actor_data_owned);
-    g_actor_data_owned = copy;
-    g_actor_data_owned_size = (uint32_t)count;
-    *(uintptr_t*)(g_blob + 0x78) = (uintptr_t)g_actor_data_owned;
-    *(int32_t*)(g_blob + 0x80) = count;
-    *(int32_t*)(g_blob + 0x84) = count;
-    log_line("capture: ActorData owned copy source=%p bytes=%u destination=%p\n",
-             (void*)source, g_actor_data_owned_size, g_actor_data_owned);
+    if (*owned) HeapFree(GetProcessHeap(), 0, *owned);
+    *owned = copy;
+    *owned_size = (uint32_t)count;
+    log_line("capture: %s owned copy source=%p bytes=%u destination=%p\n",
+             label, (void*)source, *owned_size, *owned);
     return 1;
 }
 /* ============================================================
@@ -55,30 +56,43 @@ void capture() {
     log_line("capture: GetObjectSaveData ProcessEvent returned\n");
     memcpy(g_blob, params + 0x10, 0x100);
     log_line("capture: copied FSerializedSaveData result\n");
-    int actor_data_owned = copy_actor_data(params + 0x10);
-    if (!actor_data_owned) {
-        *(uintptr_t*)(g_blob + 0x78) = (uintptr_t)g_actor_data_owned;
-        *(int32_t*)(g_blob + 0x80) = (int32_t)g_actor_data_owned_size;
-        *(int32_t*)(g_blob + 0x84) = (int32_t)g_actor_data_owned_size;
-    }
+    int actor_data_owned = copy_tarray(params + 0x10, 0x78,
+                                       &g_actor_data_owned, &g_actor_data_owned_size,
+                                       VMSY_MAX_ACTOR_BYTES, "ActorData");
+    int effect_data_owned = copy_tarray(params + 0x10, 0xE8,
+                                        &g_effect_data_owned, &g_effect_data_owned_size,
+                                        VMSY_MAX_EFFECT_BYTES, "ActiveEffectsData");
+    *(uintptr_t*)(g_blob + 0x78) = (uintptr_t)g_actor_data_owned;
+    *(int32_t*)(g_blob + 0x80) = (int32_t)g_actor_data_owned_size;
+    *(int32_t*)(g_blob + 0x84) = (int32_t)g_actor_data_owned_size;
+    *(uintptr_t*)(g_blob + 0xE8) = (uintptr_t)g_effect_data_owned;
+    *(int32_t*)(g_blob + 0xF0) = (int32_t)g_effect_data_owned_size;
+    *(int32_t*)(g_blob + 0xF4) = (int32_t)g_effect_data_owned_size;
+    uint32_t component_data_num = *(uint32_t*)(g_blob + 0x88 + 0x08);
+    uint32_t attribute_map_num = *(uint32_t*)(g_blob + 0x98 + 0x08);
+    uint32_t active_effects_num = *(uint32_t*)(g_blob + 0xE8 + 0x08);
     uint8_t has = g_blob[0xF8];
     uint32_t actor_data_num = g_actor_data_owned_size;
     int captured_attributes = attributes_capture();
-    uint32_t component_data_num = *(uint32_t*)(g_blob + 0x88 + 0x08);
-    uint32_t active_effects_num = *(uint32_t*)(g_blob + 0xE8 + 0x08);
     log_line("capture: GetObjectSaveData return=%u bHasSaveData=%d ActorData.Num=%u owned=%d ComponentData.Num=%u ActiveEffects.Num=%u\n",
-             params[0x110], has, actor_data_num, actor_data_owned,
+             params[0x110], has, actor_data_num, actor_data_owned && effect_data_owned,
              component_data_num, active_effects_num);
     log_line("capture: live AttributeSet values=%d\n", captured_attributes);
+    memset(g_blob + 0x88, 0, 0x10);
+    memset(g_blob + 0x98, 0, 0x50);
     HeapFree(GetProcessHeap(), 0, params);
 
-    uint32_t attr_data_num = *(uint32_t*)((uintptr_t)g_blob + 0x98 + 0x08);
-    log_line("capture: AttributeData.Num=%u\n", attr_data_num);
+    log_line("capture: source AttributeData.Num=%u omitted from portable blob; live pairs=%d\n",
+             attribute_map_num, captured_attributes);
     double* transform = (double*)(g_blob + 0x10);
     log_line("capture: Transform quat=(%.4f,%.4f,%.4f,%.4f) pos=(%.2f,%.2f,%.2f) scale=(%.4f,%.4f,%.4f)\n",
              transform[0], transform[1], transform[2], transform[3],
              transform[4], transform[5], transform[6],
              transform[8], transform[9], transform[10]);
+    if (has && actor_data_owned && effect_data_owned && captured_attributes > 0)
+        blob_capture_snapshot();
+    else
+        log_line("snapshot: export skipped because capture data is incomplete\n");
 }
 
 /* ============================================================

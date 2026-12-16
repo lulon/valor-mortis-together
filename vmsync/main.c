@@ -50,7 +50,6 @@ DWORD WINAPI worker(LPVOID arg) {
     }
 
     for (int i = 0; i < 200; ++i) {
-        uintptr_t G = gBase + RVA_GUOBJECTARRAY;
         int n = object_count();
         if (n >= 2000 && n <= 5000000) break;
         Sleep(50);
@@ -88,6 +87,7 @@ DWORD WINAPI worker(LPVOID arg) {
     BYTE prevF7=0, prevF8=0, prevF10=0;
     for (;;) {
         if (take_runtime_refresh_request()) refresh_runtime_objects_on_worker();
+        blob_flush_pending_snapshot();
 
         int focused = game_window_is_foreground();
         BYTE f7 = focused && (GetAsyncKeyState(VK_F7) & 0x8000) ? 1 : 0;

@@ -47,6 +47,8 @@ int attributes_validate(void);
 int attributes_capture(void);
 const AttrValue* attributes_data(void);
 int attributes_count(void);
+int blob_capture_snapshot(void);
+void blob_flush_pending_snapshot(void);
 void capture(void);
 void apply(void);
 DWORD WINAPI worker(LPVOID arg);

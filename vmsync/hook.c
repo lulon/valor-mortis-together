@@ -118,19 +118,25 @@ static inline uint32_t DW(uintptr_t a) { return *(uint32_t*)a; }
 static inline uint64_t QW(uintptr_t a) { return *(uint64_t*)a; }
 
 int readable(void* p, size_t n) {
-    MEMORY_BASIC_INFORMATION mbi;
-    if (!VirtualQuery(p, &mbi, sizeof(mbi))) return 0;
-    if (mbi.State != MEM_COMMIT) return 0;
-    if (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) return 0;
+    if (!p) return 0;
+    uintptr_t cursor = (uintptr_t)p;
+    size_t remaining = n;
+    while (remaining) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery((void*)cursor, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT)
+            return 0;
+        DWORD protection = mbi.Protect & 0xFF;
+        if ((mbi.Protect & PAGE_GUARD) || protection == PAGE_NOACCESS ||
+            protection == PAGE_EXECUTE) return 0;
+        uintptr_t region_start = (uintptr_t)mbi.BaseAddress;
+        uintptr_t region_end = region_start + mbi.RegionSize;
+        if (cursor < region_start || region_end <= cursor) return 0;
+        size_t available = (size_t)(region_end - cursor);
+        if (available >= remaining) return 1;
+        remaining -= available;
+        cursor = region_end;
+    }
     return 1;
-}
-
-static int game_window_is_foreground(void) {
-    HWND foreground = GetForegroundWindow();
-    if (!foreground) return 0;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(foreground, &pid);
-    return pid == GetCurrentProcessId();
 }
 
 /* ============================================================

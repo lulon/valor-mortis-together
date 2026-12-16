@@ -7,9 +7,10 @@ native null-guard patch. **Work in progress.**
 ## Status
 - ✅ Host starts a listen server; a 2nd player connects into the same world.
 - ✅ Both players are controllable and visible to each other.
-- ⚠️ Native save capture resolves the active character and captures `ActorData` and `AttributeData`.
-- 🔜 Automatic pre-join character transfer and separated per-player co-op persistence are not implemented yet.
-- ⚠️ The M1 game-thread queue is under investigation after a queued repeat capture crashed; see `docs/STATUS.md`.
+- ✅ Native F7 capture runs through the game-thread queue and refreshes stale UObject references off-thread.
+- 🔄 M2 codec source now writes a versioned `.vmb` snapshot with ActorData, live attribute values, and a CRC. Runtime validation on the installed DLL is pending.
+- 🔜 Import/apply, pre-join character transfer, and separated per-player co-op persistence are not implemented yet.
+- ⚠️ F8 restore remains disabled; see `docs/STATUS.md` for the capture and codec verification state.
 
 ## Install (host and client)
 1. Install [ZeroTier](https://www.zerotier.com/download/) on both PCs and join the same
@@ -29,7 +30,7 @@ Uninstall: delete `dwmapi.dll` and the `ue4ss` folder.
 - `vmsync/` — native save resolver/capture DLL source; build with `cd vmsync && ./build.sh`
 - `docs/` — recon + development notes
 
-The sync DLL is experimental and is not included in the release package. Current capture hotkeys are F7 (capture) and F8 (restore the captured snapshot); they are diagnostic and must not be treated as a finished co-op character-transfer workflow.
+The sync DLL is experimental and is not included in the release package. In the current source, F7 captures and exports a `.vmb` snapshot to `%LOCALAPPDATA%\Minotaur\Saved\SaveGames\vmcoop\character.vmb`. F8 restore is disabled because the earlier restore path caused unsafe movement/physics behavior. Import and network transfer are not implemented yet.
 
 ## Build the patch from source
 ```
