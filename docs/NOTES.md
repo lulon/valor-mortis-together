@@ -273,3 +273,11 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Worker refresh found a replacement live SaveSubsystem (`flags=00`, distinct live UObject), kept the same pawn and SaveHandler, then retried the single F7 request.
 - Retry returned successfully: `bHasSaveData=1`, ActorData.Num=3423, AttributeData.Num=120, unit transform scale. No game freeze or crash was reported in this run.
 - This confirms stale-reference recovery works off the game thread. The live-subsystem repeat-call path still needs one more F7 in the same process to verify stable repeated capture. Build hash `E939075EBADD2C15B24E8BD9DC7244FBE1051BAFE222B2B3ACF19DF7328B5A91`.
+
+## Repeated capture verified on live subsystem (2026-12-16 09:21)
+- After worker refresh selected the replacement live SaveSubsystem, a second F7 call in the same process also returned successfully. Both calls reported `bHasSaveData=1`, ActorData.Num=3423, AttributeData.Num=120, and unit scale. This resolves the repeat-call crash observed when the resolver used the CDO/stale subsystem.
+
+## M2 live AttributeSet capture and owned ActorData (in progress)
+- Added descriptors for 12 generated `UGSCAttributeSetBase` subclasses and their 128 `FGameplayAttributeData` fields from the installed SDK. Runtime discovery matches each live set by class and pawn outer; capture stores each field's BaseValue and CurrentValue and logs key progression/flask/health samples. Stale attribute sets participate in the off-thread refresh check.
+- Added an owned copy of the ActorData bytes before freeing the ProcessEvent parameter buffer. The stable `g_blob` ActorData TArray now points to that copy. ComponentData and ActiveEffectsData are still reported by count only; their nested arrays and the AttributeData map are not yet deep-copied.
+- Built DLL SHA-256 `0A8E5263EB10D896D44DE3B4F10DA2EE14AF412ED6B8AB6C17F330ACBDC4ADE7`. It compiles in both Desktop and repo source. The game is still using the prior installed DLL; this M2 build awaits a full game exit before deployment.

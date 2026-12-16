@@ -6,6 +6,13 @@
 #include <stddef.h>
 #include "offsets.h"
 
+#define ATTR_MAX_VALUES 160
+typedef struct AttrValue {
+    char key[96];
+    float base;
+    float current;
+} AttrValue;
+
 extern uint64_t gBase;
 extern unsigned char g_blob[BLOB_SIZE];
 extern void* g_savesubsys;
@@ -28,10 +35,18 @@ void* obj_at(int i);
 void log_line(const char* fmt, ...);
 void resolve_fname_indices(void);
 void resolve_ids(void);
+int lookup_name_id(const wchar_t* name);
 int refresh_runtime_objects(void);
 int take_runtime_refresh_request(void);
 void reset_runtime_objects_for_refresh(void);
 void complete_runtime_refresh(void);
+void attributes_init(void);
+void attributes_reset(void);
+void attributes_resolve(void* object, int slot, int class_id, void* pawn);
+int attributes_validate(void);
+int attributes_capture(void);
+const AttrValue* attributes_data(void);
+int attributes_count(void);
 void capture(void);
 void apply(void);
 DWORD WINAPI worker(LPVOID arg);

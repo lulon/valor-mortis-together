@@ -146,6 +146,8 @@ static int name_id(const wchar_t* s) {
     return (int)(uint32_t)fn[0];
 }
 
+int lookup_name_id(const wchar_t* s) { return name_id(s); }
+
 /* ============================================================
  * Object array walk (stride 0x18, object at +0x08 verified)
  * ============================================================ */
@@ -212,6 +214,7 @@ void resolve_fname_indices() {
     log_line("FName indices: Function=%d GetPlayer=%d GetObject=%d PostLoad=%d TryLoad=%d SetNumeric=%d\n",
              g_id_Function, g_id_GetPlayerSaveData, g_id_GetObjectSaveData, g_id_PostLoadActorData,
              g_id_TryLoadData, g_id_SetNumericAttributeBase);
+    attributes_init();
     if (g_id_BP_PlayerCharacter_C <= 0 || g_id_SaveSubsystem <= 0 ||
         g_id_Function <= 0 || g_id_GetPlayerSaveData <= 0 ||
         g_id_PostLoadActorData <= 0) {
@@ -232,6 +235,7 @@ void resolve_ids() {
         if (!readable(o, 0x20)) continue;
 
         int cls_name = cls_name_idx(o);
+        attributes_resolve(o, i, cls_name, g_pawn);
 
         /* USaveSubsystem live instance. Ignore the CDO/archetype: its class
          * matches too, but its save maps are not the world subsystem's data. */
@@ -351,6 +355,7 @@ int refresh_runtime_objects() {
                 slot_still_matches("pawn", g_slot_Pawn, g_pawn, g_id_BP_PlayerCharacter_C) &&
                 slot_still_matches("SaveHandler", g_slot_SaveHandler, g_savehandler, g_id_SaveHandlerComponent) &&
                 slot_still_matches("GetObjectSaveData", g_slot_GetObject, g_fnGetObject, g_id_Function);
+    if (valid && !attributes_validate()) valid = 0;
     if (valid) {
         valid = *(void**)((char*)g_savehandler + 0x20) == g_pawn &&
                 nm_idx(g_fnGetObject) == g_id_GetObjectSaveData;
@@ -385,6 +390,7 @@ void reset_runtime_objects_for_refresh(void) {
     g_slot_GetObject = -1;
     g_slot_PostLoad = -1;
     g_slot_TryLoad = -1;
+    attributes_reset();
 }
 
 void complete_runtime_refresh(void) {
