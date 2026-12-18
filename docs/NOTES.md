@@ -361,3 +361,54 @@ The visible host started normally and opened the campaign with F9. A temporary c
 The caller reads a pointer at offset 0x468, adds 0x1C0 and calls a float getter at +0x0C. The register value at the fault implies a null source pointer. The older SDK identifies matching offsets for `PanelEnemyStats.HealthAttributes`, `HealthAndResistancesAttributeSet.CrystallizationSegments` and the segment widget at 0x600. These names are inferred until a new SDK confirms them.
 
 The proposed join patch leaves the shared getter alone. A missing set skips only the initial segment display call. This may leave that indicator at its default value until a later refresh. It provides no missing attributes or replication. The guard checks the CL-37147 PE identity and the exact caller and getter instructions. The caller sequence was unique in the executable. Offline x64 emulation reproduced the missing-pointer fault, reached the normal continuation after the change, and matched the original UI arguments on ten populated samples. Zig compiled with warnings treated as errors. Candidate SHA-256 `aac9625dc60a49021fa126e5e116125ffa9ecb77907679ad9c663ea3cdd4270c`. Further runtime evidence is required.
+
+### December 18 join retests
+
+The patched builds reported `[vmcoop] enemy panel guard active RVA 0x52DF369` and `[vmcoop] done sites_patched base 0x3`. These lines confirm installation. They do not measure how often a missing attribute was encountered.
+
+A temporary harness drove the mod's menu travel function and sampled both sides every 20 seconds. A rendered host and a client with rendering disabled ran on one PC. In every row the host showed `players=2 connections=1` with an acknowledged remote player character. Each client still had that character at controlled exit. Each time the host returned to `players=1 connections=0`. The timing below is from the client role logs, to the nearest logged second.
+
+| Client log suffix | Route | Character acknowledged | Controlled exit |
+| --- | --- | --- | --- |
+| 105211-1 | v4, loopback | 10:52:13 | 10:53:58 |
+| 105419-1 | v4, same host, local ZeroTier IPv4 | 10:54:22 | 10:56:06 |
+| 110051-1 | v5, loopback | 11:00:54 | 11:02:15 |
+| 110236-1 | v5, same host, loopback with 75 ms added each way | 11:02:39 | 11:04:00 |
+
+The second route uses an address on the same PC. It does not exercise a ZeroTier peer. A temporary loopback-only forwarder added fixed delay on the fourth route. It recorded `closed, packets received from client=5920 host=6309`. This trial covers added delay only. Neither route tests the other PC's game, firewall, packet loss or routing.
+
+Selected excerpts with object IDs and unrelated fields shortened:
+
+```text
+10:53:58 [CLIENT] controlled exit map=L01_Revival_World mode=client ... players=2 ... pawn=BP_PlayerCharacter_C_2147481786 ack=BP_PlayerCharacter_C_2147481786
+10:54:22 [HOST] state ... players=2 connections=1 ... pawn=BP_PlayerCharacter_C_2147477744 ack=BP_PlayerCharacter_C_2147477744
+11:01:55 tick=600 [CLIENT] heartbeat ... players=2 ... phase=character-acknowledged
+11:03:39 tick=1800 [HOST] heartbeat ... players=2 connections=1 host ... phase=character-acknowledged remote ... phase=character-acknowledged
+11:04:00 tick=788 [CLIENT] controlled exit ... players=2 ... phase=character-acknowledged
+11:04:00 tick=1992 [HOST] state ... players=1 connections=0 host ... phase=character-acknowledged
+```
+
+A reversed setup failed to reach gameplay. With rendering disabled on the host, a visible client displayed LOADING. At 10:59:31 it still reported `pawn=BP_PlayerLoadingCharacter_C_2147481692 ack=BP_PlayerLoadingCharacter_C_2147481692`. This prompted the v5 phase field and continued client sampling. The temporary launch code and relay are absent from v5. No new UE4SS dump was found during these retests.
+
+### Separate local profile and package
+
+Ordinary test launches updated normal autosaves through 10:56. Pre-test backups were retained. Later tests used distinct user directories. The launcher copies local .sav, .sig, .bak and Windows .ini files once. It publishes the new directory after all copies succeed and reuses it on subsequent starts. Its checks identified a missing game, an incomplete profile and a running game. Tests with a path containing spaces confirmed independent subsequent writes.
+
+On the normal v5 installation, the launcher prepared 17 local save files. The game command line contained `-UserDir` pointing to the VMCoop profile. Pressing F9 at the menu produced the following host log excerpts.
+
+```text
+15:01:30 tick=0 [HOST] LoadMap complete error= map=L01_Revival_World mode=listen ... players=1 connections=0 ... phase=loading
+15:01:31 tick=9 [HOST] state map=L01_Revival_World mode=listen ... players=1 connections=0 ... phase=character-acknowledged
+15:01:33 tick=21 [HOST] check map=L01_Revival_World mode=listen ... players=1 connections=0 ... phase=character-acknowledged
+```
+
+The game rendered the campaign and owned UDP 7777. After exit the comparison reported `Solo files unchanged, including timestamps`. Only the separate profile had changes to Autosave2.sav, Autosave2.sig, AutosaveRegistry.sav, Identity.sav and UserSettingsSaveGame.sav. This result is limited to this launcher run. The profile does not select or import the joining player's character on the host.
+
+| Tested local artifact | SHA-256 |
+| --- | --- |
+| VMCoop-CL37147-Join-v5.zip | `8a683c7083515ab26dd521dad2621f4258a4e9bc9797de452756023c7bb0f6d4` |
+| VMCoop.exe | `0d3a8f6febd58185b84025631d605cabcec7196c603e0b24f4af05ccee53cb69` |
+| vmcoop_patch/dlls/main.dll | `aac9625dc60a49021fa126e5e116125ffa9ecb77907679ad9c663ea3cdd4270c` |
+| vmcoop/Scripts/main.lua | `d2c3481c9bc751294989805ea1bfaea64790dd2e374853074c32c66a1a1ffdf2` |
+
+The ZIP is an update for existing installations. Its CRC test and byte comparisons with the installed files passed. It includes the three files above and VMCoop-READ-ME.txt. It omits UE4SS, host configuration, test scripts and personal files.
