@@ -54,6 +54,50 @@ static int patch_site(unsigned char* site){
     return 1;
 }
 
+/* CL-37147, Steam SHA-256 96fa0739...4e43e759. The client can build the
+ * enemy panel before receiving the health set. Skip just the initial segment
+ * display update in that case. The shared attribute getter stays untouched. */
+static void guard_enemy_panel(unsigned char* base, const IMAGE_NT_HEADERS* nt) {
+    enum { PANEL_RVA = 0x52DF369, GETTER_RVA = 0x16A73E0, LOAD_SIZE = 7 };
+    static const unsigned char expected[] = {
+        0x48,0x8B,0x8F,0x68,0x04,0x00,0x00,  /* HealthAttributes */
+        0x48,0x81,0xC1,0xC0,0x01,0x00,0x00,
+        0xE8,0x64,0x80,0x3C,0xFC, 0xF3,0x0F,0x2C,0xD0,
+        0x48,0x8B,0xCB, 0xE8,0x28,0xE6,0xFD,0xFF, /* existing UI call */
+        0x48,0x8B,0x9F,0x38,0x03,0x00,0x00       /* continuation */
+    };
+    static const unsigned char getter[] = {0xF3,0x0F,0x10,0x41,0x0C,0xC3};
+    static const unsigned char guarded[] = {
+        0x48,0x85,0xC9,                 /* test rcx,rcx */
+        0x74,0x13,                      /* zero -> after the UI call */
+        0xF3,0x0F,0x2C,0x91,0xCC,0x01,0x00,0x00, /* int(current value) */
+        0x90,0x90,0x90
+    };
+    if (nt->FileHeader.TimeDateStamp != 0x1DB68DB6 ||
+        nt->OptionalHeader.SizeOfImage != 0xBAB5000 ||
+        nt->OptionalHeader.CheckSum != 0xB687FE3) {
+        statusline("[vmcoop] panel guard skipped: other build",0,0,0);
+        return;
+    }
+    unsigned char* site = base + PANEL_RVA;
+    if (memcmp(site, expected, sizeof(expected)) ||
+        memcmp(base + GETTER_RVA, getter, sizeof(getter))) {
+        statusline("[vmcoop] panel guard skipped: code mismatch",0,0,0);
+        return;
+    }
+    unsigned char* dest = site + LOAD_SIZE;
+    DWORD old, ignored;
+    if (!VirtualProtect(dest, sizeof(guarded), PAGE_EXECUTE_READWRITE, &old)) {
+        statusline("[vmcoop] panel guard skipped: protection",0,0,0);
+        return;
+    }
+    memcpy(dest, guarded, sizeof(guarded));
+    BOOL restored = VirtualProtect(dest, sizeof(guarded), old, &ignored);
+    BOOL flushed = FlushInstructionCache(GetCurrentProcess(), dest, sizeof(guarded));
+    statusline(restored && flushed ? "[vmcoop] enemy panel guard active RVA" :
+               "[vmcoop] panel guard finalization failed RVA", PANEL_RVA,0,0);
+}
+
 static void install(void){
     unsigned char* base=(unsigned char*)GetModuleHandleA(NULL);
     IMAGE_DOS_HEADER* dos=(IMAGE_DOS_HEADER*)base;
@@ -68,8 +112,18 @@ static void install(void){
             if(p[i]==SIG[0] && memcmp(p+i,SIG,SIGLEN)==0){ total+=patch_site(p+i); i+=SIGLEN-1; }
         }
     }
+    guard_enemy_panel(base, nt);
     statusline("[vmcoop] done sites_patched base",(uint64_t)total,(uint64_t)base,0);
 }
 
-BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r){ (void)r;
-    if(reason==DLL_PROCESS_ATTACH){ DisableThreadLibraryCalls(h); install(); } return TRUE; }
+BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
+    (void)r;
+    if (reason == DLL_PROCESS_ATTACH) {
+        HMODULE pinned = NULL;
+        DisableThreadLibraryCalls(h);
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                                (LPCWSTR)&DllMain, &pinned)) return FALSE;
+        install();
+    }
+    return TRUE;
+}
