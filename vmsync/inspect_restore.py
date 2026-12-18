@@ -1,7 +1,15 @@
+from hashlib import sha256
+
 import pefile
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
 exe = r"C:\Program Files (x86)\Steam\steamapps\common\Valor Mortis\ValorMortis\Binaries\Win64\ValorMortis-Win64-Shipping.exe"
+digest = sha256()
+with open(exe, "rb") as game:
+    for block in iter(lambda: game.read(1024 * 1024), b""):
+        digest.update(block)
+if digest.hexdigest() != "d5a30971d14c826a3ba35c75966a08b6ec329b76b40c7793ef701ce12a94799b":
+    raise SystemExit("Unsupported game executable. Skipping build-specific disassembly.")
 pe = pefile.PE(exe, fast_load=True)
 decoder = Cs(CS_ARCH_X86, CS_MODE_64)
 

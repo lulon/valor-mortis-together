@@ -1,7 +1,7 @@
 #ifndef VMSYNC_OFFSETS_H
 #define VMSYNC_OFFSETS_H
 
-/* RVAs verified against ValorMortis.exe SHA-256 d5a30971...a94799b. */
+/* RVAs verified against ValorMortis-Win64-Shipping.exe SHA-256 d5a30971...a94799b. */
 #define RVA_GUOBJECTARRAY 0x0AD3C6C0ULL
 #define RVA_GMALLOC 0x0AC598F0ULL
 #define RVA_GNATIVES 0x0A9F5D50ULL

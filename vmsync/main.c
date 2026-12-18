@@ -1,4 +1,5 @@
 #include "mod.h"
+#include <string.h>
 
 static int game_window_is_foreground(void) {
     HWND foreground = GetForegroundWindow();
@@ -39,20 +40,29 @@ static void refresh_runtime_objects_on_worker(void) {
 DWORD WINAPI worker(LPVOID arg) {
     (void)arg;
 
+    if (!supported_executable()) {
+        log_line("sync disabled: executable SHA-256 unavailable or unsupported (expected d5a30971...a94799b)\n");
+        return 0;
+    }
+
     unsigned char* guard = (unsigned char*)(gBase + GUARD_RVA);
+    static const unsigned char expected[] = {0x4C,0x8B,0xDC,0x55,0x53,0x41,0x56,0x49};
+    if (!readable(guard, sizeof(expected)) || memcmp(guard, expected, sizeof(expected)) != 0) {
+        log_line("sync disabled: engine code guard mismatch\n");
+        return 0;
+    }
+    int ready = 0;
     for (int i = 0; i < 200; ++i) {
-        if (readable(guard, 8) &&
-            guard[0]==0x4C && guard[1]==0x8B && guard[2]==0xDC &&
-            guard[3]==0x55 && guard[4]==0x53 && guard[5]==0x41 && guard[6]==0x56 && guard[7]==0x49) {
+        int n = object_count();
+        if (n >= 2000 && n <= 5000000) {
+            ready = 1;
             break;
         }
         Sleep(50);
     }
-
-    for (int i = 0; i < 200; ++i) {
-        int n = object_count();
-        if (n >= 2000 && n <= 5000000) break;
-        Sleep(50);
+    if (!ready) {
+        log_line("sync disabled: UObject array did not become ready\n");
+        return 0;
     }
 
     resolve_fname_indices();
@@ -114,11 +124,12 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
         HMODULE hm = 0;
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-                           (LPCWSTR)&DllMain, &hm);
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                                (LPCWSTR)&DllMain, &hm)) return FALSE;
         gBase = (uint64_t)GetModuleHandleA(NULL);
         log_line("DllMain attach, base=0x%llx\n", gBase);
-        CreateThread(NULL, 0, worker, NULL, 0, NULL);
+        HANDLE thread = CreateThread(NULL, 0, worker, NULL, 0, NULL);
+        if (thread) CloseHandle(thread);
     }
     return TRUE;
 }

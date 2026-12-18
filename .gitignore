@@ -2,6 +2,7 @@
 *.zip
 *.dll
 *.lib
+*.pdb
 # UE4SS runtime output / dumps
 *.log
 *.dmp

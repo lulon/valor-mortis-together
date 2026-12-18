@@ -27,6 +27,7 @@ extern void* g_asc;
 extern void* g_fnSetNumericAttrBase;
 extern void (*pProcessEvent)(void*, void*, void*);
 
+int supported_executable(void);
 int readable(void* p, size_t n);
 int object_count(void);
 int nm_idx(void* o);
