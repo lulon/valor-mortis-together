@@ -489,3 +489,53 @@ step=4 ok=1
 ```
 
 All ten step results and all three snapshot CRCs passed. Both processes exited, the latest crash dump was still from 10:18:20 and the test mod was removed from Steam. The solo save comparison passed again. These checks cover only two values for a short session. The real disk and live samples contained the same DA_PlayersSaber and GA_LevelUp paths. Distinct equipment, abilities, visible gear, progress retention and transport to a different machine remain unverified.
+
+## December 18 pre-login return and v7 recovery
+
+The 16:29 two-PC test failed earlier than the December 16 campaign disconnects. The client never logged campaign travel. Both traces used join diagnostics v5. The host bound UDP 7777. Times below come from the respective PC clocks. Neither the host trace nor the client trace gives the cause or proves an executable match.
+
+```text
+client
+16:29:48 tick=1 state map=GameEntry mode=client driver=nil
+16:29:57 tick=76 check map=GameEntry mode=client driver=nil
+16:30:05 tick=127 LoadMap begin map=GameEntry mode=standalone driver=nil
+16:30:08 tick=127 LoadMap complete error= map=GameEntry mode=standalone driver=nil
+
+host
+16:29:50 tick=91 players=1 connections=1 ... remote controller=nil
+16:30:50 tick=655 players=1 connections=0
+16:30:58 tick=730 players=1 connections=1 ... remote controller=nil
+16:31:58 tick=1295 players=1 connections=0
+```
+
+A separate local client on the same host reached two acknowledged characters at 16:35:28. Keep that event separate from the remote attempts. A temporary second port was closed without a peer test. The normal game endpoint remains UDP 7777.
+
+V7 samples the pending driver's server connection on the client and the pending peer on the host. A delayed return to the standalone menu before reaching a campaign can trigger a single repeat of the original open command. The watcher cancels recovery on explicit departure, error hooks, new attempts or a map transition. A pending socket can remain alongside a new one, so the host logs all valid owning controllers. No packet contents, guest files or IP configuration are distributed.
+
+### Recovery test
+
+A temporary loopback relay stopped forwarding after the first two datagrams in each direction on the first attempt only. The client ran without rendering. With engine defaults the client returned after 60 seconds. It retried, but the host had been started at the title prompt and the guest only reached a loading pawn. The rendered host also showed LOADING despite logging a character. This is why the instructions require the full menu and a movement check.
+
+For the next checks the host entered the full menu before F9 and reached the playable campaign. The test harness set the first pending client driver's timeouts to 17 seconds to reproduce the observed timing. It did not modify the retry driver. The first run logged two acknowledged characters at 21:00:29. The longer run used copies of the profiles and the final Lua code. Excerpts omit controller IDs.
+
+```text
+21:02:47 tick=11 pending driver=IpNetDriver_2147482030 ... initial=17.0 timeout=17.0 resolve=20.0
+21:03:03 tick=161 LoadMap complete error= map=GameEntry mode=standalone driver=nil
+21:03:03 tick=162 join returned to menu before login, retrying once in 5s
+21:03:08 tick=212 retry 1/1 open 127.0.0.1:17781
+21:03:09 tick=221 pending driver=IpNetDriver_2147481775 ... initial=60.0 timeout=60.0 resolve=20.0
+21:03:11 tick=225 state map=L01_Revival_World mode=client ... players=2 ... phase=character-acknowledged
+21:03:11 tick=456 state map=L01_Revival_World mode=listen ... players=2 connections=1 ... phase=character-acknowledged ... phase=character-acknowledged
+21:04:30 tick=1200 heartbeat map=L01_Revival_World mode=listen ... players=2 connections=1 ... phase=character-acknowledged ... phase=character-acknowledged
+21:04:44 tick=1112 retention map=L01_Revival_World mode=client ... players=2 ... phase=character-acknowledged
+21:04:48 tick=1374 state map=L01_Revival_World mode=listen ... players=1 connections=0
+```
+
+The client retained the same acknowledged pawn for 93 seconds before the controlled disconnect. The host remained in the world. The client had no rendered window, so this test cannot verify the guest's view or controls. The setup simulated a single interruption. It does not show why the real peer left or that a persistent failure will recover. No new crash dump appeared. The co-op profile autosaved during the host tests. The original solo saves matched the earlier hash and timestamp inventory.
+
+The v7 ZIP passed CRC, installed-file and overlay checks against the earlier UE4SS package. It preserves mods.txt and host_ip.txt. It contains no artificial timeouts, relay, automatic test triggers or saved data. The Lua 5.4 regression test covers the retry limit, cancellation paths, a map change and an old connection preceding an active controller.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| VMCoop-CL37147-Join-v7.zip | `bfe0c0350dbab9a4a63bc94af3a5e48670f1ce5e42dab218ad5c6ccdab0ca41e` |
+| vmcoop/Scripts/main.lua | `5c6f3ecef793d9363871c36e8283fab57ebc2602bd4f4e4b87df5fc657a33556` |
