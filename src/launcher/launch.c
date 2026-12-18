@@ -1,4 +1,5 @@
 /* Optional separate local save folder. Nothing in this executable copies back. */
+#include "gvas.h"
 #define UNICODE 1
 #define _UNICODE 1
 #include <windows.h>
@@ -135,7 +136,7 @@ static BOOL supported(void) {
     return ok;
 }
 
-static const WCHAR *launch(BOOL prepare_only) {
+static const WCHAR *launch(BOOL prepare_only, BOOL export_only) {
     Path folder, profile, game;
     DWORD size = GetModuleFileNameW(NULL, folder, MAX_PATH);
     if (!size || size >= MAX_PATH) return L"Cannot locate the launcher.";
@@ -153,6 +154,11 @@ static const WCHAR *launch(BOOL prepare_only) {
     if (!game_closed()) return L"Close Valor Mortis before starting co-op.";
     if (!prepare(profile)) return L"Could not prepare the separate VMCoop profile. Check the folders in Local AppData.";
     if (prepare_only) return NULL;
+    /* A new profile can have no character yet. Never prevent starting the
+     * game in this case. An explicit offline export must report failure. */
+    int exported = export_profile(profile);
+    if (export_only)
+        return exported ? NULL : L"Character export failed. Check Profile\\Transfer\\status.txt.";
     WCHAR command[2 * MAX_PATH + 32];
     if (FAILED(StringCchPrintfW(command, ARRAYSIZE(command), L"\"%ls\" -UserDir=\"%ls\"", game, profile)))
         return L"Profile path is too long.";
@@ -168,9 +174,11 @@ static const WCHAR *launch(BOOL prepare_only) {
 
 int wmain(int argc, WCHAR **argv) {
     BOOL prepare_only = argc == 2 && !wcscmp(argv[1], L"--prepare");
-    if (argc > 1 && !prepare_only) return 2;
-    const WCHAR *error = launch(prepare_only);
-    if (error && !prepare_only) MessageBoxW(NULL, error, L"Valor Mortis Together", MB_OK | MB_ICONERROR);
-    if (prepare_only) fwprintf(stderr, L"%ls\n", error ? error : L"Co-op profile ready.");
+    BOOL export_only = argc == 2 && !wcscmp(argv[1], L"--export");
+    if (argc > 1 && !prepare_only && !export_only) return 2;
+    const WCHAR *error = launch(prepare_only, export_only);
+    if (argc == 1 && error) MessageBoxW(NULL, error, L"Valor Mortis Together", MB_OK | MB_ICONERROR);
+    if (argc > 1) fwprintf(stderr, L"%ls\n", error ? error :
+        (export_only ? L"Character exported." : L"Co-op profile ready."));
     return error ? 1 : 0;
 }
