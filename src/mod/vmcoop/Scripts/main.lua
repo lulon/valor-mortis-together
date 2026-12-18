@@ -3,10 +3,14 @@ local MAP = "/Game/Minotaur/Maps/Campaign/Level_01/L01_Revival_World"
 local KISMET = "/Script/Engine.Default__KismetSystemLibrary"
 local SAMPLE_MS = 100
 local HEARTBEAT = 60000 // SAMPLE_MS
+local WATCH_LIMIT = 90000 // SAMPLE_MS
+local RETRY_DELAY = 5000 // SAMPLE_MS
+local RETRY_MIN_SECONDS = 10
 local folders = {"ue4ss/Mods/vmcoop/", "Mods/vmcoop/"}
 local role, attempt, lastState = "IDLE", 0, nil
 local trace, timer, lastEvent
 local repeatCount, sampleIndex = 0, 0
+local client
 
 local function log(message)
     local line = ("[vmcoop][%s #%d] %s\n"):format(role, attempt, message)
@@ -19,6 +23,7 @@ end
 
 -- Keep independent logs when a local host and client share the UE4SS folder.
 local function startTrace(side)
+    client = nil
     if trace then trace:close() end
     trace, role, attempt, lastState = nil, side, attempt + 1, nil
     lastEvent, repeatCount, sampleIndex = nil, 0, 0
@@ -27,7 +32,7 @@ local function startTrace(side)
         trace = io.open(folder .. filename, "a")
         if trace then break end
     end
-    log("join diagnostics v5 " .. (trace and filename or "UE4SS.log only"))
+    log("join diagnostics v7 " .. (trace and filename or "UE4SS.log only"))
 end
 
 local function valid(obj)
@@ -101,8 +106,17 @@ local function state()
         local n = #connections
         summary = summary .. " connections=" .. n .. " host " .. localController(w)
         if n > 0 then
-            local conn = connections[1]
-            summary = summary .. " remote " .. describeController(valid(conn) and conn.OwningActor)
+            -- A timed-out connection can outlive the retry and change order.
+            -- Keep the live controller visible while the old entry expires.
+            local owners = {}
+            for i = 1, n do
+                local conn = connections[i]
+                local owner = valid(conn) and conn.OwningActor
+                if valid(owner) then owners[#owners+1] = describeController(owner) end
+            end
+            table.sort(owners)
+            summary = summary .. " remote " .. (#owners == 0 and "controller=nil"
+                or table.concat(owners, " remote "))
         end
     elseif net == "client" then
         summary = summary .. " server=" .. name(driver.ServerConnection) ..
@@ -124,15 +138,81 @@ local function stopWatch()
     timer = nil
 end
 
+-- While the menu world has no driver, the pending travel owns a different one.
+-- Limit global lookup to the join window and re-resolve after every travel.
+local function handshake(side)
+    local w = world()
+    if not valid(w) then return end
+    local driver, conn
+    if side == "CLIENT" then
+        if valid(w.NetDriver) then return end
+        local pending = FindFirstOf("PendingNetGame")
+        if not valid(pending) then return end
+        driver = pending.NetDriver
+        if valid(driver) then conn = driver.ServerConnection end
+    else
+        driver = w.NetDriver
+        local peers = valid(driver) and driver.ClientConnections
+        if not peers or #peers == 0 then return end
+        conn = peers[1]
+        if valid(conn) and valid(conn.OwningActor) then return end
+    end
+    if not valid(driver) or not valid(conn) then return end
+    local channels = conn.OpenChannels
+    return ("pending driver=%s conn=%s channels=%d received=%.3f packet=%d initial=%.1f timeout=%.1f resolve=%s")
+        :format(name(driver), name(conn), channels and #channels or 0, conn.LastReceiveTime,
+            conn.MaxPacket, driver.InitialConnectTimeout, driver.ConnectionTimeout,
+            tostring(driver.ResolutionConnectionTimeout))
+end
+
+-- Only recover a timed-out menu-to-menu attempt. A later disconnect or a
+-- player changing maps must never unexpectedly send them back to the server.
+local function retryJoin(result)
+    local c = client
+    if not c then return end
+    if result:find("map=GameEntry mode=client driver=nil", 1, true) then
+        c.pending = true
+    elseif not result:find("map=GameEntry mode=standalone driver=nil", 1, true) then
+        client = nil
+    elseif c.returned and c.pending then
+        if not c.due then
+            c.due = sampleIndex + RETRY_DELAY
+            log("join returned to menu before login, retrying once in 5s")
+        elseif sampleIndex >= c.due then
+            client = nil
+            local w, k = world(), StaticFindObject(KISMET)
+            if not valid(w) or not valid(k) or name(w) ~= "GameEntry" or mode(w) ~= "standalone" then
+                log("retry cancelled, menu changed")
+                return
+            end
+            log("retry 1/1 open " .. c.address)
+            k:ExecuteConsoleCommand(w, "open " .. c.address, nil)
+            return true
+        end
+    end
+end
+
 -- Poll even when the game never calls the Blueprint login/logout events.
 local function watch()
     stopWatch()
     local connected = false
     local id = attempt
+    local nextProbe, lastProbe = 1, nil
+    local deadline = WATCH_LIMIT
     timer = LoopInGameThreadWithDelay(SAMPLE_MS, function()
         if id ~= attempt then return end
         sampleIndex = sampleIndex + 1
         local result = sample(sampleIndex % HEARTBEAT == 0 and "heartbeat" or nil)
+        if client and retryJoin(result) then deadline = sampleIndex + WATCH_LIMIT end
+        local pending = (role == "CLIENT" and not connected and result:find("driver=nil", 1, true))
+            or (role == "HOST" and result:find("remote controller=nil", 1, true))
+        if pending and sampleIndex >= nextProbe then
+            nextProbe = sampleIndex + 10
+            local ok, detail = pcall(handshake, role)
+            if not ok then detail = "pending probe unavailable " .. tostring(detail) end
+            if detail and detail ~= lastProbe then log(detail) end
+            lastProbe = detail
+        end
         local active = role == "HOST" and result:find("mode=listen", 1, true)
         if role == "CLIENT" then
             active = result:find("mode=client", 1, true) and result:find(" server=", 1, true)
@@ -141,7 +221,8 @@ local function watch()
             connected = true
             return
         end
-        if sampleIndex >= 300 or (connected and result:find("mode=standalone", 1, true)) then
+        if sampleIndex >= deadline or (connected and result:find("mode=standalone", 1, true)) then
+            client = nil
             sample("watch ended")
             stopWatch()
         end
@@ -181,6 +262,9 @@ local function travel(side, destination)
         return
     end
     local id = attempt
+    if side == "CLIENT" and name(w) == "GameEntry" and mode(w) == "standalone" then
+        client = {address=destination, started=os.time()}
+    end
     k:ExecuteConsoleCommand(w, "open " .. destination, nil)
     watch()
     ExecuteInGameThreadWithDelay(side == "HOST" and 7000 or 9000, function()
@@ -199,6 +283,9 @@ local function hook(path, label, describe)
         local success, details = pcall(describe, context, ...)
         if success and not details then return end
         if not success then details = "unavailable " .. tostring(details) end
+        if label == "Kicked" or label == "ReturnToMenu" or label == "TravelError"
+            or label == "NetworkError" or label == "ClientTravel" or label == "OpenLevel"
+            or label == "OpenLevelByObject" then client = nil end
         local message = label .. " " .. details
         if message ~= lastEvent then lastEvent, repeatCount = message, 0 end
         repeatCount = repeatCount + 1
@@ -240,7 +327,10 @@ hook("KismetSystemLibrary:ExecuteConsoleCommand", "ConsoleTravel", function(_, _
     local text = value(cmd)
     local key = text:lower():match("^%s*(%S+)")
     if key == "open" or key == "disconnect" or key == "travel" or
-       key == "servertravel" or key == "reconnect" then return "command=" .. text end
+       key == "servertravel" or key == "reconnect" then
+        if client and text ~= "open " .. client.address then client = nil end
+        return "command=" .. text
+    end
 end)
 
 local pre = pcall(RegisterLoadMapPreHook, function()
@@ -248,7 +338,17 @@ local pre = pcall(RegisterLoadMapPreHook, function()
     sample("LoadMap begin")
 end)
 local post = pcall(RegisterLoadMapPostHook, function(_, _, _, _, err)
-    sample("LoadMap complete error=" .. value(err))
+    local message = value(err)
+    local result = sample("LoadMap complete error=" .. message)
+    if client then
+        if client.pending and (message == "" or message == "nil")
+            and os.time() - client.started >= RETRY_MIN_SECONDS
+            and result:find("map=GameEntry mode=standalone driver=nil", 1, true) then
+            client.returned = true
+        else
+            client = nil
+        end
+    end
 end)
 if not pre or not post then log("LoadMap hooks incomplete") end
 
@@ -269,4 +369,4 @@ local function bind(key, side)
 end
 bind(Key.F9, "HOST")
 bind(Key.F6, "CLIENT")
-log("join diagnostics v5 loaded | F9 host | F6 join")
+log("join diagnostics v7 loaded | F9 host | F6 join")
