@@ -2,6 +2,7 @@ local UE = require("UEHelpers")
 local MAP = "/Game/Minotaur/Maps/Campaign/Level_01/L01_Revival_World"
 local KISMET = "/Script/Engine.Default__KismetSystemLibrary"
 local SAMPLE_MS = 100
+local HEARTBEAT = 60000 // SAMPLE_MS
 local folders = {"ue4ss/Mods/vmcoop/", "Mods/vmcoop/"}
 local role, attempt, lastState = "IDLE", 0, nil
 local trace, timer, lastEvent
@@ -26,7 +27,7 @@ local function startTrace(side)
         trace = io.open(folder .. filename, "a")
         if trace then break end
     end
-    log("join diagnostics v4 " .. (trace and filename or "UE4SS.log only"))
+    log("join diagnostics v5 " .. (trace and filename or "UE4SS.log only"))
 end
 
 local function valid(obj)
@@ -64,8 +65,22 @@ end
 
 local function describeController(pc)
     if not valid(pc) then return "controller=nil" end
-    return ("controller=%s pawn=%s ack=%s"):format(name(pc), name(pc.Pawn),
-        name(pc.AcknowledgedPawn))
+    local pawn, ack = name(pc.Pawn), name(pc.AcknowledgedPawn)
+    -- The temporary loading pawn also receives an acknowledgement.
+    local phase = "pending"
+    if pawn:match("^BP_PlayerLoadingCharacter_C_") then
+        phase = "loading"
+    elseif pawn:match("^BP_PlayerCharacter_C_") and pawn == ack then
+        phase = "character-acknowledged"
+    end
+    return ("controller=%s pawn=%s ack=%s phase=%s"):format(name(pc), pawn, ack, phase)
+end
+
+local function localController(w)
+    local gi = w.OwningGameInstance
+    local locals = valid(gi) and gi.LocalPlayers
+    local player = locals and #locals > 0 and locals[1]
+    return describeController(valid(player) and player.PlayerController)
 end
 
 -- Re-read the active world every time. Never carry a controller across travel.
@@ -84,17 +99,14 @@ local function state()
         local connections = driver.ClientConnections
         if not connections then return summary .. " connections=?" end
         local n = #connections
-        summary = summary .. " connections=" .. n
+        summary = summary .. " connections=" .. n .. " host " .. localController(w)
         if n > 0 then
             local conn = connections[1]
             summary = summary .. " remote " .. describeController(valid(conn) and conn.OwningActor)
         end
     elseif net == "client" then
-        local gi = w.OwningGameInstance
-        local locals = valid(gi) and gi.LocalPlayers
-        local player = locals and #locals > 0 and locals[1]
         summary = summary .. " server=" .. name(driver.ServerConnection) ..
-            " local " .. describeController(valid(player) and player.PlayerController)
+            " local " .. localController(w)
     end
     return summary
 end
@@ -115,16 +127,21 @@ end
 -- Poll even when the game never calls the Blueprint login/logout events.
 local function watch()
     stopWatch()
-    local listening = false
+    local connected = false
     local id = attempt
     timer = LoopInGameThreadWithDelay(SAMPLE_MS, function()
         if id ~= attempt then return end
         sampleIndex = sampleIndex + 1
-        local result = sample()
-        local active = result:find("mode=listen", 1, true)
-        if active then listening = true end
-        if role == "HOST" and active then return end
-        if sampleIndex >= 300 or (listening and result:find("mode=standalone", 1, true)) then
+        local result = sample(sampleIndex % HEARTBEAT == 0 and "heartbeat" or nil)
+        local active = role == "HOST" and result:find("mode=listen", 1, true)
+        if role == "CLIENT" then
+            active = result:find("mode=client", 1, true) and result:find(" server=", 1, true)
+        end
+        if active then
+            connected = true
+            return
+        end
+        if sampleIndex >= 300 or (connected and result:find("mode=standalone", 1, true)) then
             sample("watch ended")
             stopWatch()
         end
@@ -252,4 +269,4 @@ local function bind(key, side)
 end
 bind(Key.F9, "HOST")
 bind(Key.F6, "CLIENT")
-log("join diagnostics v4 loaded | F9 host | F6 join")
+log("join diagnostics v5 loaded | F9 host | F6 join")
