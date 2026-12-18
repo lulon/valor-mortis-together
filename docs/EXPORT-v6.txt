@@ -1,0 +1,42 @@
+Valor Mortis Together  |  Auto export v6  |  Steam 27487640 / CL-37147
+
+Install on both PCs
+
+1. Close the game. Keep backups of your saves and the two old mod files.
+2. Use the existing UE4SS installation (tested with g69732ea2). Open the
+   game's ValorMortis\Binaries\Win64 folder beside ValorMortis-Win64-Shipping.exe.
+3. Extract this ZIP into Win64. Merge the ue4ss folder. Replace VMCoop.exe,
+   main.lua and main.dll if present. Keep host_ip.txt. Leave the old vmcoop_sync DLL outside Mods.
+4. Check ue4ss\Mods\mods.txt has both vmcoop_patch : 1 and vmcoop : 1.
+
+Play
+
+1. Connect both PCs to the same ZeroTier network. On the joining PC, put
+   the host's ZeroTier IPv4 address in ue4ss\Mods\vmcoop\host_ip.txt.
+2. Keep Steam running. Start VMCoop.exe on both PCs for separate local saves.
+   The first launch copies your existing saves and settings once. Later
+   launches reuse %LOCALAPPDATA%\VMCoop\Profile\Saved\SaveGames.
+   Use the normal Steam launch for solo play. Launching through Steam and
+   pressing F9 or F6 directly can update the normal autosaves.
+3. Host presses F9 once at the main menu. Wait until the character can move.
+4. Client presses F6 once at the main menu. There is no need to load a solo
+   character first. Try moving on each PC and keep both games open for 90 s.
+
+If the client returns to the menu, keep the latest vmcoop-HOST-*.log and
+vmcoop-CLIENT-*.log from ue4ss\Mods\vmcoop on the respective PCs. The host
+log tracks incoming connections. The two logs may contain local addresses.
+If no file appears, check ue4ss\UE4SS.log for "join diagnostics v5 loaded".
+vmcoop_patch_status.txt records patch installation only.
+
+Automatic local export
+
+VMCoop.exe exports the selected co-op save before the game starts.
+With the game closed, VMCoop.exe --export refreshes it without launching.
+Look under %LOCALAPPDATA%\VMCoop\Profile\Transfer for status.txt.
+A ready result describes character.vmb and inventory.bin for this run.
+If the status is missing, old, pending or unavailable, ignore old output.
+A new profile may need a first save before any character can be exported.
+
+Experimental. This build prepares local files. Automatic delivery to another
+PC, full character import, co-op write-back and two-PC stability are pending.
+The native stat restore tests are excluded from this package.

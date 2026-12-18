@@ -14,18 +14,22 @@ Updated December 18, 2026. Earlier observations in [NOTES.md](NOTES.md) refer to
 | Local save separation | VMCoop.exe on CL-37147 seeded 17 files, launched the game with a separate user directory and reached the campaign with F9. Five co-op files changed. Every original save folder file retained its hash and timestamp during the launcher test. Earlier ordinary launches updated the normal autosave. |
 | F7 on CL-36765 | A queued capture survived stale-reference recovery. The latest 9,504-byte VMSY v1 export contains 3,423 actor bytes, 121 current attributes and zero effect bytes. CRC32 `e3be85e4` matches. |
 | F8 on CL-36765 | Failed in all 11 measured PostLoad-only calls. Saved flasks 2, actual 1 before and after. Saved health 78, actual 100 before and after. Vigor did not change before the test so progression restore is unproven. |
-| Native sync on CL-37147 | Unavailable. The Steam update moved the game functions. The old DLL is outside the Steam mods directory. The new source refuses unrecognized executables before using game addresses. |
+| Automatic export, CL-37147 | V6 exported the co-op profile's selected slot before launch. The verified sample had 119 unambiguous stats, 3,423 actor bytes and 460 inventory bytes. The two headshot multipliers share one disk key and are skipped. The export can run without opening a solo world. |
+| Native stat restore, CL-37147 | The separate [developer check](../tests/peer) uses UE4SS reflection on the game thread. The host captured 121 live stats per pawn, changed the guest's HealingFlasks and VigorLevel and restored both from the guest snapshot. The host's two samples stayed unchanged. The client needed a separate apply. |
+| Distinct guest, CL-37147 | In a [second local run](NOTES.md#distinct-guest-on-one-pc) both processes applied a synthetic guest export. Both retained 2 flasks and Vigor 4 for the guest. The host remained at 1 flask and Vigor 1. |
+| Gameplay installation, CL-37147 | The launcher exports locally. The v5 join script and patch remain in use. The old address-based sync DLL and the developer check are excluded. There is no automatic gameplay import or write-back yet. |
 
 ## Blockers
 
 - The December 16 client began leaving the campaign 118–149 ms after the first nil restart. Locally the same pair of nil restarts was followed by a successful retry about 498 ms later. No reason was received by the old client error hooks. Compare both role logs on matching versions.
 - The null attribute crash in the inferred enemy status panel did not recur in the short local retests. There is no counter for the guarded branch. Two rendered processes previously triggered Direct3D device loss. See [the dump analysis](NOTES.md#candidate-for-the-cl-37147-client-crash).
-- The previous sync worker performs object discovery and stale-reference refresh off the game thread. The queue handles save calls, but the full threading requirement remains open. The first matching player character may belong to a peer. Never apply to a pawn selected this way in multiplayer.
-- The F8 experiment retains a process-local map and does not import the decoded VMSY attributes. The generated SDK on the old build has no reflected `SetNumericAttributeBase`. The combined restore previously caused a fall through the map. The same-pawn restore gate is open.
-- Automatic character import, peer targeting, the character transport, persistent progress, a full peer body, equipment and animation sync remain unfinished. The separate local folder provides no cross-PC write-back. Enemy, combat and world state, reconnect with retained progress, the 30-minute soak and a release package have no passing end-to-end run.
+- Do not deploy the CL-36765 worker on CL-37147. The old F8 experiment used a process-local map and the combined restore caused a fall through the map. The newer test resolves controller possession and uses reflected attribute setters without restoring the transform.
+- The two-field round trip passed locally. The fixture shares a file between processes and uses a client without rendering. No network character transport, equipment or ability transfer, automatic progress write-back or reconnect persistence has been verified. A full peer body, animations, combat, world state, the 30-minute soak and a release package remain open.
 
 ## Next evidence
 
-Repeat the v5 menu join on two machines. Compare the host connection count, remote controller, pawn phase, acknowledgement, logout, error reason and the client timeline. A working two-PC run requires control on both PCs and a stable connection. See the [run instructions](../README.md).
+Next, test distinct equipment and abilities on disposable local profiles. The available characters all reference the same saber and level-up ability. Require verified per-slot equip and unlock results and a rendered view before moving on to network character transport.
+
+When two PCs are available, repeat the menu join with matching files. Compare the host connection count, remote controller, pawn phase, acknowledgement, logout, error reason and the client timeline. A working two-PC run requires control on both PCs and a stable connection. See the [run instructions](../README.md).
 
 After an interruption, check the last change against the installed file hashes, game processes, newest role logs and Git status before resuming. A started run or a partial build is not a pass. The last completed local checks and artifact hashes are in [NOTES.md](NOTES.md#december-18-join-retests).

@@ -412,3 +412,80 @@ The game rendered the campaign and owned UDP 7777. After exit the comparison rep
 | vmcoop/Scripts/main.lua | `d2c3481c9bc751294989805ea1bfaea64790dd2e374853074c32c66a1a1ffdf2` |
 
 The ZIP is an update for existing installations. Its CRC test and byte comparisons with the installed files passed. It includes the three files above and VMCoop-READ-ME.txt. It omits UE4SS, host configuration, test scripts and personal files.
+
+## December 18 automatic export and stat restore
+
+The CL-37147 v6 launcher reads SelectedSlotID from AutosaveRegistry.sav in the isolated co-op profile, verifies the selected save's signature and publishes the files before starting the game. A direct export and a launch against a disposable copy produced the same result. The launch reached GameEntry. A separate reader compared every emitted attribute and both byte arrays to the save.
+
+```text
+ready slot=2 build=37147 source_crc32=7bd2cd8f version=1 bytes=9405 crc32=d7b95271 actor=3423 attributes=119 ambiguous=1 effects=0 inventory=460 inventory_crc32=16060820 level=1.00 vigor=1.00 flasks=1.00
+Verified 2 119 stats, all actor and inventory bytes, slot and VMSY CRCs
+Solo files unchanged, including timestamps
+```
+
+HeadshotDamageMultiplier has two live owners and one disk entry. V6 skips the ambiguous key. Inventory data is stored separately. Only consume a fresh ready result with matching checksums. A failed export can leave older files in place. The three profile tests and both export tests passed, including bad signatures, invalid lengths, duplicate keys, nonfinite numbers and truncation. The ZIP passed byte and overlay checks.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| VMCoop.exe | `027db17593feb262d0bf66e91ffd880b1018def7b6fadf4593964b6ed5f1ab13` |
+| VMCoop-CL37147-Export-v6.zip | `b293744f8ca6eb7ce16db262016bcf16a8fcd8fe98a1cd41d68808c2a41c10dd` |
+
+### Controlled restore checks
+
+All checks below used disposable profiles with a separate test module. The gameplay ZIP excludes this module. The reflected GSCCore getter and setter each reported 60 parameter bytes, with a 56-byte attribute followed by a float. ImportText_Direct resolves the property and owner before the call. Each write checks the current pawn identity against its controller. No saved transform or raw TMap is applied.
+
+The standalone run restored two values on the same pawn from the launcher's 9,405-byte export. The third sample still matched.
+
+```text
+phase=0 HealingFlasks saved=1.00 before=1.00 after=0.00 live=0.00
+phase=0 VigorLevel saved=1.00 before=1.00 after=2.00 live=2.00
+phase=1 HealingFlasks saved=1.00 before=0.00 after=1.00 live=1.00
+phase=1 VigorLevel saved=1.00 before=2.00 after=1.00 live=1.00
+phase=2 checks=1/1
+```
+
+The host then captured both pawns in a two-process session. The test identified the guest through the only client connection's owning controller and verified possession. The host saved its own snapshot before writing. Both files passed independent CRC checks. The host changed and restored the guest's two stats using the guest snapshot. Both processes completed five steps.
+
+```text
+capture role=0 bytes=9504 actor=3423 attributes=121 crc=eec143d0 flasks=1.00 vigor=1.00 ok=1
+capture role=1 bytes=9504 actor=3423 attributes=121 crc=5ba6705c flasks=1.00 vigor=1.00 ok=1
+step=1 target=0.00/2.00 after=0.00/2.00 host-sample-unchanged=1
+step=2 target=1.00/1.00 after=1.00/1.00 host-sample-unchanged=1
+step=4 remote=0000017EBD5EEDC0 flasks=1.00 vigor=1.00
+step=4 ok=1
+```
+
+In a read-only client trial the client kept reporting 0/0 after host changes. With a client-side apply from the shared file, it retained both values. These are local stat reads, with no evidence of automatic engine replication.
+
+```text
+step=2 local=0000018C8E62DB80 flasks=0.00 vigor=0.00
+step=3 local=0000018C8E62DB80 flasks=1.00 vigor=1.00
+step=4 local=0000018C8E62DB80 flasks=1.00 vigor=1.00
+step=4 ok=1
+```
+
+### Distinct guest on one PC
+
+To distinguish import from merely seeing equal initial values, the v6 launcher exported a separate synthetic test slot with two flasks and Vigor 4. The test received the file through the local filesystem. Only those two fields were imported, with no actor deserialization. The game used disposable profiles for both processes.
+
+```text
+ready slot=2 build=37147 source_crc32=3dcb3628 version=1 bytes=439 crc32=7cdbc897 actor=150 attributes=3 ambiguous=1 effects=0 inventory=9 inventory_crc32=72db2954 level=7.00 vigor=4.00 flasks=2.00
+
+host
+step=1 remote=000001D0A37CC940 flasks=1.00 vigor=1.00
+step=1 target=2.00/4.00 after=2.00/4.00 host-sample-unchanged=1
+step=4 local=000001D205EE9280 flasks=1.00 vigor=1.00
+step=4 remote=000001D0A37CC940 flasks=2.00 vigor=4.00
+step=4 ok=1
+
+client
+step=1 local=000001E00DABDB80 flasks=0.00 vigor=0.00
+step=1 client target=2.00/4.00
+step=4 local=000001E00DABDB80 flasks=2.00 vigor=4.00
+step=4 ok=1
+
+[2026-12-18 16:22:07.0855264] Event loop end
+[2026-12-18 16:22:14.1974860] Event loop end
+```
+
+All ten step results and all three snapshot CRCs passed. Both processes exited, the latest crash dump was still from 10:18:20 and the test mod was removed from Steam. The solo save comparison passed again. These checks cover only two values for a short session. The real disk and live samples contained the same DA_PlayersSaber and GA_LevelUp paths. Distinct equipment, abilities, visible gear, progress retention and transport to a different machine remain unverified.
