@@ -305,3 +305,59 @@ combat uses GAS (native replication once ASC active + replication mode set). Pla
 - Candidate source now applies only the retained captured blob through `PostLoadActorData`, temporarily sets transform/components/effects off and attributes on, restores the original flags afterward, and logs saved/before/after Vigor, flasks, and health. It does not call `TryLoadData`. Runtime behavior is unverified; this source is not installed yet.
 - Epic documents `UAbilitySystemComponent::SetNumericAttributeBase` as a native C++ API method ([API reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/GameplayAbilities/UAbilitySystemComponent/SetNumericAttributeBase)). This Steam build's generated SDK and object dump contain no matching reflected UFunction, consistent with the runtime `SetNumeric=0` lookup. The task's proposed ProcessEvent call is therefore unavailable in this build's reflection data.
 - Candidate source build SHA-256 `3812EFD85188F9F3FB874F3287B5827A63685926B78612BC2618DDF5C5992FA2`; release and `-Wall -Wextra` builds compile cleanly. Installed after closing the game; the previous codec-only DLL is backed up as `main.dll.pre-restore-trial-20261216` (hash `6170E0CAE0656FEB9CAC52416088C5A9D917A9F7CB24637A0AC489A6D6F7F8DA`) and its log as `vmcoop_sync.log.pre-restore-trial-20261216`. Runtime test is pending.
+
+## Steam build and session review (2026-12-18)
+
+- The client trace from December 16 contains four F6 attempts. Each reached `L01_Revival_World` with `IsServer=false IsStandalone=false error=`, reported `ClientRestart pawn=nil` twice, then returned to `GameEntry` in standalone mode. No network error, travel error or explicit return reason was recorded by the hooks. The log shows initial connectivity. It cannot establish whether the server created a character, the client resolved it, or which end initiated the disconnect.
+- The previous local success used two processes on the same computer. The old local launcher supplied a loopback address at startup. The four remote attempts used F6 from the menu. Both the route and the launch path changed. Repeat the local test with F6 before isolating the network.
+- The legacy package only prints a timed status on the host. A quiet log after F9 gives no evidence about incoming connections. The v3 script found in the Steam folder had additional event hooks that were missing from the repository and friend package. The v4 script extends those hooks and samples the actual net driver every 100 ms of game time. It records changes to client count, controller, pawn and acknowledged pawn, including when no Blueprint login/logout event fires. A sample can miss events shorter than one interval.
+- F7 at 10:30:41 produced `VMSY codec round-trip ok version=1 actor=3423 attributes=121 effects=0 crc32=e3be85e4 bytes=9504`. The file still hashes to `7e137174c946171e9b71389298d6bb2c297a47c81c94fe1f803f1f0cc2580812` and its CRC matches. Eleven F8 calls from 10:37:54 to 10:38:22 showed `HealingFlasks saved=2.00 before=1.00 after=1.00` and `Health saved=78.00 before=100.00 after=100.00`. Vigor was 1 throughout. The PostLoad-only trial failed. It used the local in-memory attribute map and never applied the decoded portable pairs. The earlier combined restore also caused fall-through and is unsuitable for release.
+- The actual Steam autosaves and registry on the reviewed PC are under `%LOCALAPPDATA%\ValorMortis\Saved\SaveGames`. The mod writes its separate export under `%LOCALAPPDATA%\Minotaur\Saved\SaveGames\vmcoop`. The newest .sav can be Identity or settings. Identify an actual progress slot before implementing any write-back.
+
+| Dec 16 client log lines | F6 time | Campaign loaded to next travel | First nil restart to next travel | F6 to standalone menu |
+| --- | --- | ---: | ---: | ---: |
+| 771–786 | 13:18:01 | 304 ms | 121 ms | 2953 ms |
+| 787–802 | 13:23:08 | 313 ms | 118 ms | 3066 ms |
+| 803–818 | 13:27:19 | 366 ms | 123 ms | 3323 ms |
+| 819–834 | 13:33:29 | 511 ms | 149 ms | 3512 ms |
+
+### CL-37147 compatibility
+
+Steam updated to build 27487640 on December 18, after the failed joins. The executable is 191343104 bytes with SHA-256 `96fa0739745fd313451c74ce15320fe8564f55daa8e2351f30b53f674e43e759`. UE4SS reports engine 5.7. The earlier SDK and object dumps target CL-36765. The following observations came from a single 10:08:56 launch with module base `0x7FF6E0D40000` in the patch log. They are for comparison only.
+
+| Symbol | Observed RVA on CL-37147 |
+| --- | --- |
+| GUObjectArray | 0xAD3E740 |
+| GMalloc | 0xAC5B970 |
+| GNatives | 0xA9F7D50 |
+| FName::ToString | 0x13BEE20 |
+| FName constructor | 0x13B1B80 |
+| StaticConstructObject_Internal | 0x15C1520 |
+| ProcessEvent | 0x158EEA0 |
+| GameEngineTick | 0x3B4AD70 |
+
+The join patch searches for a signature. All three static matches in the new executable agree with the live patch sites at RVAs `0x39E3570`, `0x5273213` and `0x56C0F74`. The log reports `done sites_patched base 0x3`. UE4SS then reports missing lifecycle exports as expected for this DllMain patch. Successful patch installation alone does not establish multiplayer stability.
+
+The separate sync worker previously continued after a failed code check and after an object-count timeout. It now verifies the CL-36765 SHA-256 before using any game offset and exits on a failed check. The inspection helper also rejects the unsupported build. A warning-clean Zig build loaded in an isolated non-game process logged `sync disabled: executable SHA-256 unavailable or unsupported` and did not begin object resolution. No sync build was installed on CL-37147.
+
+### Local check after the Steam update
+
+The v4 host trace at 10:09:59 recorded `LoadMap complete error= map=L01_Revival_World mode=listen`. At 10:10:00 the host acknowledged a `BP_PlayerCharacter_C`. At 10:10:03 the driver still reported `players=1 connections=0`. Windows reported the host PID bound to UDP `0.0.0.0:7777`.
+
+A second graphical process reached the menu. The host dump `crash_2026_12_18_10_12_29.0286272.dmp` identifies PID 3196, exception 0x8000, and `D3D12Viewport.cpp:572` with `DXGI_ERROR_DEVICE_REMOVED`. The first client F6 was logged at 10:13:10, about 41 seconds after the host failure. The client stayed in GameEntry with `mode=client driver=nil` until it went back to standalone. This run cannot be used to attribute a crash to a join, and it differs from the December 16 campaign loads. The underlying cause of device loss is unknown.
+
+### Local client without rendering (10:18 on CL-37147)
+
+The visible host started normally and opened the campaign with F9. A temporary client harness used `-nullrhi` and invoked the same join routine from the entry menu with loopback. The harness was removed after it ran. The UI and human control on the client were not exercised.
+
+- 10:18:15.588 host reported `players=1 connections=1 remote controller=nil`.
+- 10:18:16.867 host recorded `players=2 connections=1` with a remote controller, a player pawn and `ack=nil`.
+- 10:18:16.887 and 10:18:16.890 the client logged `ClientRestart` with `pawn=nil` twice, just like the December 16 attempts.
+- 10:18:17.384 client received `RetryRestart` with a player pawn. Both sides recorded `players=2` and a matching pawn and acknowledgement on their respective controllers by 10:18:17.702. The initial nil restart is therefore insufficient to diagnose the remote failure.
+- At 10:18:20.486 the client crashed. Dump `crash_2026_12_18_10_18_20.4868027.dmp` identifies PID 6760, access violation 0xC0000005 reading 0x1CC at game RVA 0x16A73E0, RCX 0x1C0, return RVA 0x52DF37C. Two December 11 dumps on CL-36765 show the same read address and RCX with getter 0x16A7390 and return 0x52DD60C. This reproduction required no weapon replication changes. A shared fault pattern does not establish that the same event triggered every crash.
+
+### Candidate for the CL-37147 client crash
+
+The caller reads a pointer at offset 0x468, adds 0x1C0 and calls a float getter at +0x0C. The register value at the fault implies a null source pointer. The older SDK identifies matching offsets for `PanelEnemyStats.HealthAttributes`, `HealthAndResistancesAttributeSet.CrystallizationSegments` and the segment widget at 0x600. These names are inferred until a new SDK confirms them.
+
+The proposed join patch leaves the shared getter alone. A missing set skips only the initial segment display call. This may leave that indicator at its default value until a later refresh. It provides no missing attributes or replication. The guard checks the CL-37147 PE identity and the exact caller and getter instructions. The caller sequence was unique in the executable. Offline x64 emulation reproduced the missing-pointer fault, reached the normal continuation after the change, and matched the original UI arguments on ten populated samples. Zig compiled with warnings treated as errors. Candidate SHA-256 `aac9625dc60a49021fa126e5e116125ffa9ecb77907679ad9c663ea3cdd4270c`. Further runtime evidence is required.
